@@ -1,0 +1,15 @@
+# Secrets
+.env
+
+# Dependencies
+node_modules/
+npm-debug.log*
+
+# Security scan reports and other local output
+CLAUDE-SECURITY-*/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

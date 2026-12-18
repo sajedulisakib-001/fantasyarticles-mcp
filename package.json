@@ -1,0 +1,21 @@
+{
+  "name": "fantasyarticles-mcp",
+  "version": "0.2.0",
+  "description": "MCP server that lets an AI assistant manage FantasyArticles content safely (drafts, images, categories, tags) and write better articles from a shared content report.",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "fantasyarticles-mcp": "src/server.mjs"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  }
+}
