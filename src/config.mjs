@@ -50,8 +50,8 @@ export function resolveSiteUrl(env = process.env) {
   const file = String(env.SITE_ENV_FILE ?? '').trim() || DEFAULT_SITE_ENV_FILE;
   const url = readBaseUrl(file);
   if (!url) {
-    throw new Error(`Could not read the site address: set app.baseURL in ${file} (the site's .env), `
-      + 'or set SITE_ENV_FILE to the site\'s .env file.');
+    throw new Error('No site address: set SITE_URL in the MCP\'s .env to your FantasyArticles site address '
+      + '(run: npm run setup). On the site owner\'s own computer it can also come from app.baseURL in ' + file + '.');
   }
   return { url, from: file };
 }

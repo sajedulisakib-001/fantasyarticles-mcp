@@ -67,6 +67,10 @@ beforeEach(() => { reply = { status: 200, body: JSON.stringify({ ok: true, data:
 const text = (r) => r.content.map((c) => c.text).join('\n');
 const csvFiles = () => readdirSync(manualDir).filter((f) => f.endsWith('.csv'));
 
+// Reading the CSV the way the site does needs the php command; without it those checks are skipped.
+const HAS_PHP = spawnSync('php', ['-v'], { encoding: 'utf8' }).status === 0;
+const NO_PHP = 'php is not installed here, so the CSV is not read back the way the site reads it';
+
 function readWithImporter(file) {
   const script = fileURLToPath(new URL('../php/read_csv.php', import.meta.url));
   const r = spawnSync('php', [script, SITE_DIR, file], { encoding: 'utf8' });
@@ -92,7 +96,7 @@ const article = {
   slug: 'sea-monsters-ranked',
 };
 
-test('create_post_unreachable_saves_csv_and_says_post_manually', async () => {
+test('create_post_unreachable_saves_csv_and_says_post_manually', async (t) => {
   const before = csvFiles().length;
   const r = await offline.callTool({ name: 'create_post', arguments: verified(article) });
   assert.equal(r.isError, true);
@@ -101,6 +105,7 @@ test('create_post_unreachable_saves_csv_and_says_post_manually', async () => {
   assert.match(text(r), /do not retry/i);
   assert.equal(csvFiles().length, before + 1);
 
+  if (!HAS_PHP) return t.skip(NO_PHP);
   const [row] = readWithImporter(savedFile(r));
   assert.equal(row.title, article.title);
   assert.equal(row.content, article.content);
@@ -113,12 +118,13 @@ test('create_post_unreachable_saves_csv_and_says_post_manually', async () => {
   assert.equal(row.lang_id, '1');
 });
 
-test('create_post_blocked_page_saves_csv', async () => {
+test('create_post_blocked_page_saves_csv', async (t) => {
   // e.g. the host answers with an HTML page (bot check, maintenance, login wall)
   reply = { status: 200, type: 'text/html', body: '<html><body>Checking your browser…</body></html>' };
   const r = await mcp.callTool({ name: 'create_post', arguments: verified(article) });
   assert.equal(r.isError, true);
   assert.match(text(r), /NOT POSTED/);
+  if (!HAS_PHP) return t.skip(NO_PHP);
   assert.equal(readWithImporter(savedFile(r))[0].title, article.title);
 });
 
@@ -142,13 +148,14 @@ test('create_post_validation_error_does_not_save_csv', async () => {
   assert.equal(csvFiles().length, before);
 });
 
-test('create_post_fallback_warns_about_image', async () => {
+test('create_post_fallback_warns_about_image', async (t) => {
   const r = await offline.callTool({ name: 'create_post', arguments: verified({ ...article, image_id: 9 }) });
   assert.match(text(r), /image/i);
+  if (!HAS_PHP) return t.skip(NO_PHP);
   assert.equal(readWithImporter(savedFile(r))[0].image_url, '');
 });
 
-test('csv_round_trips_tricky_text_through_the_importer', async () => {
+test('csv_round_trips_tricky_text_through_the_importer', { skip: !HAS_PHP && NO_PHP }, async () => {
   const tricky = {
     title: 'Quotes "and" commas, ok',
     content: '<p>Line one\nLine two, with "quotes", a back\\slash, \\"escaped\\" and ending with a backslash\\</p>',

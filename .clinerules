@@ -1,0 +1,4 @@
+# Cline: read AGENTS.md in this folder and follow it.
+# If the user asks to set up this MCP, set it up in Cline yourself:
+#   npm install && npm run setup -- --site <site address> --token <their key> --app cline
+# Ask the user for the site address and their AI key (Admin > My AI keys). Never invent them.

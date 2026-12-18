@@ -1,0 +1,132 @@
+// `npm run setup`: an AI agent (or a person) sets the MCP up in its own app with one command.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs, cleanSite, upsertEnv, mergeJsonConfig, configCandidates, SERVER_PATH } from '../../src/setup.mjs';
+import { connectionHelp } from '../../src/help.mjs';
+
+const SETUP = fileURLToPath(new URL('../../src/setup.mjs', import.meta.url));
+const GOOD = 'fa_good_key_0123456789abcdef';
+let site;
+let siteUrl;
+let disabled = false;
+
+before(async () => {
+  site = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (disabled) { res.statusCode = 404; return res.end(JSON.stringify({ ok: false, error: { code: 'disabled', message: 'The AI API is disabled.' } })); }
+    if (req.headers.authorization !== `Bearer ${GOOD}`) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: { code: 'unauthorized', message: 'Invalid API key.' } })); }
+    res.end(JSON.stringify({ ok: true, data: { user: { id: 5, username: 'writer' }, permissions: ['read_content', 'create_posts'] } }));
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  siteUrl = `http://127.0.0.1:${site.address().port}`;
+});
+after(() => new Promise((r) => site.close(r)));
+
+const run = (args, env) => new Promise((resolve) => {
+  const p = spawn(process.execPath, [SETUP, ...args], { env: { PATH: process.env.PATH, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  p.stdout.on('data', (d) => { out += d; });
+  p.stderr.on('data', (d) => { out += d; });
+  p.on('close', (status) => resolve({ status, out }));
+});
+
+test('parse_args', () => {
+  const a = parseArgs(['--site', 'https://x.example/', '--token', 't', '--app', 'cline,cursor', '--app', 'vscode']);
+  assert.deepEqual(a.apps, ['cline', 'cursor', 'vscode']);
+  assert.throws(() => parseArgs(['--app', 'notepad']), /Unknown app/);
+  assert.throws(() => parseArgs(['--bogus']), /Unknown option/);
+});
+
+test('clean_site', () => {
+  assert.equal(cleanSite('https://news.example/'), 'https://news.example');
+  assert.equal(cleanSite(' https://news.example/blog/ '), 'https://news.example/blog');
+  assert.equal(cleanSite('ftp://news.example'), null);
+  assert.equal(cleanSite('not a url'), null);
+});
+
+test('upsert_env_keeps_other_lines', () => {
+  const t = upsertEnv('# comment\n# SITE_URL=\nMANUAL_POST_DIR=/x\n', { SITE_URL: 'https://a.example', AI_API_TOKEN: 'k' });
+  assert.equal(t, '# comment\nSITE_URL=https://a.example\nMANUAL_POST_DIR=/x\nAI_API_TOKEN=k\n');
+});
+
+test('merge_json_keeps_other_servers', () => {
+  const merged = JSON.parse(mergeJsonConfig('{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}', 'cline'));
+  assert.deepEqual(merged.mcpServers.other, { command: 'x' });
+  assert.equal(merged.theme, 'dark');
+  assert.deepEqual(merged.mcpServers.fantasyarticles.args, [SERVER_PATH]);
+  assert.equal(merged.mcpServers.fantasyarticles.command, process.execPath);
+  assert.equal(merged.mcpServers.fantasyarticles.disabled, false);
+  const vs = JSON.parse(mergeJsonConfig('', 'vscode'));
+  assert.equal(vs.servers.fantasyarticles.type, 'stdio');
+  assert.throws(() => mergeJsonConfig('{not json', 'cursor'));
+});
+
+test('cline_config_paths_per_system', () => {
+  assert.match(configCandidates('cline', { home: '/Users/a', os: 'darwin' })[0],
+    /Library\/Application Support\/Code\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json$/);
+  assert.match(configCandidates('cline', { home: '/home/a', os: 'linux' })[0],
+    /\.config\/Code\/User\/globalStorage\/saoudrizwan\.claude-dev\/settings\/cline_mcp_settings\.json$/);
+  assert.match(configCandidates('cline', { home: 'C:\\Users\\a', os: 'win32', appData: 'C:\\Users\\a\\AppData\\Roaming' })[0],
+    /Code.User.globalStorage.saoudrizwan\.claude-dev.settings.cline_mcp_settings\.json$/);
+});
+
+test('disabled_help_says_only_the_owner_can_fix_it', () => {
+  assert.match(connectionHelp('disabled').join(' '), /Only the site owner/);
+  assert.match(connectionHelp('forbidden_ip').join(' '), /\*/);
+});
+
+test('setup_end_to_end_checks_saves_and_registers', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'fa-home-'));
+  const envFile = join(mkdtempSync(join(tmpdir(), 'fa-env-')), '.env');
+  writeFileSync(envFile, 'MANUAL_POST_DIR=/keep/me\n');
+  mkdirSync(join(home, '.cursor'), { recursive: true });
+  writeFileSync(join(home, '.cursor', 'mcp.json'), '{"mcpServers":{"other":{"command":"x"}}}');
+  const clinePath = configCandidates('cline', { home })[0];
+  mkdirSync(dirname(dirname(clinePath)), { recursive: true }); // Cline installed, no MCP settings yet
+
+  const r = await run(['--site', `${siteUrl}/`, '--token', GOOD, '--app', 'cursor,cline'], { HOME: home, MCP_ENV_FILE: envFile, APPDATA: join(home, 'AppData') });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /Connected to .* as writer/);
+
+  const env = readFileSync(envFile, 'utf8');
+  assert.match(env, /^MANUAL_POST_DIR=\/keep\/me$/m);
+  assert.match(env, new RegExp(`^SITE_URL=${siteUrl}$`, 'm'));
+  assert.match(env, new RegExp(`^AI_API_TOKEN=${GOOD}$`, 'm'));
+  if (process.platform !== 'win32') assert.equal(statSync(envFile).mode & 0o777, 0o600);
+
+  const cursor = JSON.parse(readFileSync(join(home, '.cursor', 'mcp.json'), 'utf8'));
+  assert.deepEqual(cursor.mcpServers.other, { command: 'x' });
+  assert.deepEqual(cursor.mcpServers.fantasyarticles.args, [SERVER_PATH]);
+  assert.ok(readdirSync(join(home, '.cursor')).some((f) => f.startsWith('mcp.json.bak-')), 'backup made');
+  const cline = readFileSync(clinePath, 'utf8');
+  assert.match(cline, /fantasyarticles/);
+  assert.ok(!cline.includes(GOOD) && !readFileSync(join(home, '.cursor', 'mcp.json'), 'utf8').includes(GOOD), 'key never in app settings');
+});
+
+test('setup_refuses_bad_key_and_disabled_site_without_saving', async () => {
+  const envFile = join(mkdtempSync(join(tmpdir(), 'fa-env-')), '.env');
+  const bad = await run(['--site', siteUrl, '--token', 'fa_wrong', '--app', 'cursor'], { HOME: mkdtempSync(join(tmpdir(), 'fa-home-')), MCP_ENV_FILE: envFile });
+  assert.equal(bad.status, 1);
+  assert.match(bad.out, /unauthorized/);
+  assert.equal(existsSync(envFile), false);
+  disabled = true;
+  try {
+    const off = await run(['--site', siteUrl, '--token', GOOD], { HOME: mkdtempSync(join(tmpdir(), 'fa-home-')), MCP_ENV_FILE: envFile });
+    assert.equal(off.status, 1);
+    assert.match(off.out, /Only the site owner/);
+  } finally {
+    disabled = false;
+  }
+});
+
+test('setup_without_flags_in_a_script_explains_what_is_missing', async () => {
+  const r = await run([], { HOME: mkdtempSync(join(tmpdir(), 'fa-home-')), MCP_ENV_FILE: join(tmpdir(), 'fa-none', '.env') });
+  assert.equal(r.status, 2);
+  assert.match(r.out, /--site/);
+});

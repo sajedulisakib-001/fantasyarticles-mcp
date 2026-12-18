@@ -8,7 +8,8 @@ import { registerPlaybook } from './playbook.mjs';
 export const VERSION = '0.3.0';
 
 export const INSTRUCTIONS =
-      'Manage FantasyArticles content. New posts are drafts the owner publishes. There is no delete. '
+      'Manage FantasyArticles content with the user\'s own key: you can only do what their key and role allow. New posts are drafts. There is no delete. '
+      + 'If check_connection fails, tell the user its how_to_fix steps and who can fix them (only the site owner can switch the AI API on); the setup command is: npm run setup -- --site <address> --token <key> --app <app>. '
       + 'First time connected: call start_article with mode setup (or the setup_agent prompt) and check_connection. '
       + 'Before writing any article, call start_article (mode article_of_the_day, or my_article for the user\'s own topic and information) '
       + 'and follow what it returns; get_playbook returns the rules. The same content is in the prompts article_of_the_day / write_my_article '

@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node src/server.mjs",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
-    "http": "node src/server.mjs --http"
+    "http": "node src/server.mjs --http",
+    "setup": "node src/setup.mjs"
   },
   "engines": {
     "node": ">=20"

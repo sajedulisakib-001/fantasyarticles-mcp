@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { ApiError } from './client.mjs';
 import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage, postCsvText } from './manual.mjs';
 import { articleHtml } from './html.mjs';
+import { connectionHelp } from './help.mjs';
 import { searchImages, lookupImageRef, rememberCredit, ownCredit } from './images.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
@@ -456,7 +457,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       return ok({
         connected: false,
         reason: `${code}: ${err.message}`,
-        how_to_fix: CONNECTION_FIXES[code] || CONNECTION_FIXES.default,
+        how_to_fix: connectionHelp(code),
         meanwhile: 'You can still write: create_post saves the article as a CSV file that the user uploads in Admin → Bulk Post Upload.',
       });
     }
@@ -465,51 +466,6 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
 
 /** Permissions the article-of-the-day workflow uses. */
 const ARTICLE_PERMISSIONS = ['read_content', 'create_posts', 'upload_images', 'read_insights'];
-
-const RESTART = 'Restart the MCP server (or your AI app) after changing its .env file.';
-const CONNECTION_FIXES = {
-  network_error: [
-    'Check SITE_URL in the MCP server\'s .env: it must be the site\'s address, starting with https://.',
-    'Check that the site is online by opening it in a browser.',
-    'If a firewall or bot protection sits in front of the site, allow requests to /api/ai/v1/ from this computer, or use the CSV route.',
-    RESTART,
-  ],
-  bad_response: [
-    'The site answered, but not with the AI API. Check that SITE_URL is the site itself.',
-    'Check that AI_API_ENABLED = true is set in the site\'s own .env file.',
-    'If a firewall, bot check or login page answers instead, allow /api/ai/v1/ for this computer, or use the CSV route.',
-  ],
-  disabled: [
-    'The AI API is switched off. Set AI_API_ENABLED = true in the site\'s own .env file.',
-    'Check that SITE_URL is the right site.',
-    RESTART,
-  ],
-  unauthorized: [
-    'Check AI_API_TOKEN in the MCP server\'s .env: it must be the whole key from Admin → My AI keys (shown once, when created).',
-    'The key may be revoked, or its owner deactivated or without "Add post": create a new key in Admin → My AI keys.',
-    RESTART,
-  ],
-  forbidden_ip: [
-    'This computer\'s IP address is not on the key\'s list. Add it in Admin → My AI keys → Edit → Allowed IP addresses.',
-    'Or leave the list empty to allow only the site\'s own computer, or * for any address.',
-    'IP addresses can change: check again if it worked before.',
-  ],
-  forbidden: [
-    'The key owner\'s role is missing "AI API keys" or the permission this call needs.',
-    'A super admin can tick it in Users → Roles & Permissions.',
-    'Then tick the matching permission on the key in Admin → My AI keys → Edit.',
-  ],
-  rate_limited: [
-    'The key used up its writes for this hour. Wait, or raise the limit in Admin → My AI keys → Edit.',
-    'Reading still works while writes are limited.',
-    'Check Admin → AI activity if the limit is reached unexpectedly.',
-  ],
-  default: [
-    'Open Admin → AI activity on the site to see the failed call.',
-    'Check SITE_URL and AI_API_TOKEN in the MCP server\'s .env.',
-    RESTART,
-  ],
-};
 
 const MAX_REPORT_BYTES = 5 * 1024 * 1024;
 

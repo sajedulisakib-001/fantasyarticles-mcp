@@ -28,34 +28,70 @@ AI app ──MCP──▶ src/server.mjs ──HTTPS + your AI key──▶ the 
                 (your computer)
 ```
 
-The MCP server runs on **your computer** (Node.js 20+); the hosting only needs the PHP site.
-Apps on your computer start it themselves (stdio). ChatGPT works from OpenAI's servers, so it reaches the
-MCP server through a tunnel and you sign in with your AI key ([ChatGPT](#chatgpt) below).
+The MCP server runs on **each user's own computer** (Node.js 20+), in their own AI app; the site's server only
+provides the AI API. Every user connects with **their own key**, and can only do what that key and their role
+on the site allow. ChatGPT works from OpenAI's servers, so it reaches the MCP server through a tunnel
+([ChatGPT](#chatgpt) below).
 
-## Setup
+## For AI agents
 
-1. **Switch the API on** in the site's `.env` (this switch can only be changed in the file):
+Read [AGENTS.md](AGENTS.md): set the server up **in your own app** with one command, after asking the user for
+the site address and their AI key:
+
+```bash
+npm install
+npm run setup -- --site https://their-site.example --token fa_their_key --app <your app>
+```
+
+## Setup (each user)
+
+1. **Get your AI key:** on the site, **Admin → My AI keys → Create a new key**. Tick what the AI may do, enter
+   your password, and copy the key (shown only once). Set "Allowed IP addresses" to `*` so it works from your
+   computer wherever you are (the key is still required).
+2. **Install and connect, one command:**
+   ```bash
+   npm install
+   npm run setup -- --site https://your-site.example --token fa_your_key --app cline
+   ```
+   It checks the address and key against the site, saves them in this folder's private `.env` (never in your
+   app's settings), and adds the server to your app. Apps: `cline`, `claude-code`, `claude-desktop`, `cursor`,
+   `windsurf`, `vscode`, `gemini`, `codex`, `antigravity` (comma-separated for several). Run it without flags in
+   a terminal and it asks for what's missing.
+3. **Reload your app** (Cline: MCP Servers → Restart; others: restart the app), then ask it:
+   *"Check the FantasyArticles connection"*, *"Set up FantasyArticles"*, and later *"Write today's article"*.
+
+The sections below show what the setup writes, if you prefer to do it by hand. Replace
+`/path/to/fantasyarticles-mcp` with this folder, and `node` with its full path if your app can't find it.
+
+## Setup (site owner, once)
+
+1. **Switch the AI API on** in the site's own `.env`, on the server. Only the owner can do this:
    ```ini
    AI_API_ENABLED = true
    ```
-2. **Allow keys for a role**: in **Users → Roles & Permissions**, tick **AI API keys** for each role that may
-   use AI (Super Admin always may). A key can never do more than its owner's role:
-   Add post → posts, images, CSV; Manage all posts → other people's posts and publishing without approval;
-   Categories → categories; Tags → tags; Comments → reading comments.
-   **Create a key**: open **Admin → My AI keys → Create a new key**, tick what the AI may do, enter your
-   password and copy the key it shows (shown only once).
-   - Pause, revoke or change your keys on the same page. Super admins see everyone's keys in **Admin → AI settings**.
-   - The older single key in the site's `.env` (`AI_API_TOKEN`, `AI_API_USER_ID`, …) still works and also follows
-     its user's role. Remove it once you use a key from My AI keys.
-3. **Install**: `npm install`, then copy `.env.example` to `.env` and set `AI_API_TOKEN=<your key>`.
-   The site's address is **not** set here: the server reads `app.baseURL` from the site's `.env`
-   (`../web/.env`), so a new domain is changed in that one place (then restart your AI app).
-   The server reads this `.env` itself, so the app settings below only need the path to `src/server.mjs`.
-   (You can also put `AI_API_TOKEN` in the app's own MCP settings as an environment variable instead.)
-4. **Connect your AI app** (below), then ask it something like: *"Set up FantasyArticles"* and later
-   *"Write today's article"* or *"Write an article about my rooftop garden from these notes: …"*.
+2. **Choose who may use AI:** in **Users → Roles & Permissions**, tick **AI API keys** for each role that may
+   (Super Admin always may). A key can never do more than its owner's role: Add post → posts, images, CSV;
+   Manage all posts → other people's posts and publishing without approval; Categories → categories;
+   Tags → tags; Comments → reading comments.
+3. Super admins see everyone's keys in **Admin → AI settings**, and every AI request in **Admin → AI activity**.
 
-Replace `/path/to/fantasyarticles-mcp` with the folder of this repo.
+### Cline
+
+`npm run setup -- … --app cline` writes Cline's `cline_mcp_settings.json` (in VS Code's or Cursor's
+`globalStorage/saoudrizwan.claude-dev/settings/` folder). By hand, add in Cline → MCP Servers → Configure:
+
+```json
+{
+  "mcpServers": {
+    "fantasyarticles": {
+      "command": "node",
+      "args": ["/path/to/fantasyarticles-mcp/src/server.mjs"],
+      "disabled": false,
+      "autoApprove": []
+    }
+  }
+}
+```
 
 ### Claude Code
 
