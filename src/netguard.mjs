@@ -1,0 +1,227 @@
+// Opens source pages for article checks, only on public internet addresses. Every redirect hop is checked, so a
+// page can't send the server to this computer or its local network (important when remote apps use the MCP).
+import { isIP } from 'node:net';
+import { promises as dns } from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import zlib from 'node:zlib';
+import { Readable } from 'node:stream';
+
+const MAX_REDIRECTS = 5;
+const TIMEOUT_MS = 12000;
+const MAX_BYTES = 3 * 1024 * 1024;
+const USER_AGENT = 'Mozilla/5.0 (compatible; FantasyArticles-MCP source check)';
+
+function ipv4Public(ip) {
+  const [a, b] = ip.split('.').map(Number);
+  if (a === 0 || a === 10 || a === 127) return false;
+  if (a === 100 && b >= 64 && b <= 127) return false; // carrier-grade NAT
+  if (a === 169 && b === 254) return false; // link-local, cloud metadata
+  if (a === 172 && b >= 16 && b <= 31) return false;
+  if (a === 192 && b === 168) return false;
+  if (a === 192 && b === 0) return false; // 192.0.0.0/24 and 192.0.2.0/24
+  if (a === 198 && (b === 18 || b === 19)) return false; // benchmarking
+  if (a >= 224) return false; // multicast and reserved
+  return true;
+}
+
+/** The 16 bytes of an IPv6 address (zone ids and an embedded IPv4 tail allowed), or null. */
+function ipv6Bytes(ip) {
+  let s = ip.toLowerCase().replace(/%.*$/, '');
+  const v4 = s.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const p = v4[2].split('.').map(Number);
+    if (p.some((n) => n > 255)) return null;
+    s = `${v4[1]}${((p[0] << 8) | p[1]).toString(16)}:${((p[2] << 8) | p[3]).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - left.length - right.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...left, ...Array(halves.length === 2 ? missing : 0).fill('0'), ...right];
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 8; i++) {
+    if (!/^[0-9a-f]{1,4}$/.test(groups[i])) return null;
+    const n = parseInt(groups[i], 16);
+    bytes[i * 2] = n >> 8;
+    bytes[i * 2 + 1] = n & 0xff;
+  }
+  return bytes;
+}
+
+const zeros = (b, from, to) => b.slice(from, to).every((x) => x === 0);
+const v4From = (b, at) => `${b[at]}.${b[at + 1]}.${b[at + 2]}.${b[at + 3]}`;
+
+/**
+ * True only for addresses on the public internet. IPv6 is read as bytes, so IPv4 addresses hidden inside
+ * IPv6 (mapped, compatible, NAT64, 6to4) are judged by their IPv4 part, and only global unicast (2000::/3) passes.
+ */
+export function isPublicAddress(ip) {
+  const v = isIP(ip);
+  if (v === 4) return ipv4Public(ip);
+  if (v !== 6) return false;
+  const b = ipv6Bytes(ip);
+  if (!b) return false;
+  if (zeros(b, 0, 10) && b[10] === 0xff && b[11] === 0xff) return ipv4Public(v4From(b, 12)); // ::ffff:a.b.c.d
+  if (zeros(b, 0, 12)) return false; // ::, ::1, IPv4-compatible
+  if (b[0] === 0x00 && b[1] === 0x64 && b[2] === 0xff && b[3] === 0x9b) {
+    return zeros(b, 4, 12) ? ipv4Public(v4From(b, 12)) : false; // NAT64 64:ff9b::/96 (and local-use 64:ff9b:1::/48)
+  }
+  if ((b[0] & 0xe0) !== 0x20) return false; // not global unicast 2000::/3 (fc00, fe80, fec0, ff00, 100:: …)
+  if (b[0] === 0x20 && b[1] === 0x02) return ipv4Public(v4From(b, 2)); // 6to4 2002::/16
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x00 && b[3] < 0x02) return false; // 2001::/23 (Teredo, ORCHID …)
+  if (b[0] === 0x20 && b[1] === 0x01 && b[2] === 0x0d && b[3] === 0xb8) return false; // documentation
+  if (b[0] === 0x3f && b[1] === 0xff && (b[2] & 0xf0) === 0x00) return false; // documentation 3fff::/20
+  return true;
+}
+
+/**
+ * A DNS lookup for outgoing connections: resolves the name, refuses the whole answer if any address is not
+ * public, and hands the socket exactly the checked address (so the name can't switch addresses in between).
+ */
+export function pinnedLookup(resolve = (host) => dns.lookup(host, { all: true, verbatim: true })) {
+  return (hostname, options, callback) => {
+    const cb = typeof options === 'function' ? options : callback;
+    const opts = typeof options === 'object' && options ? options : {};
+    Promise.resolve()
+      .then(() => (isIP(hostname) ? [{ address: hostname, family: isIP(hostname) }] : resolve(hostname)))
+      .then((addrs) => {
+        if (!addrs?.length || !addrs.every((a) => isPublicAddress(a.address))) {
+          throw Object.assign(new Error('the site resolves to an address that is not public'), { code: 'ENOTPUBLIC' });
+        }
+        if (opts.all) cb(null, addrs.map((a) => ({ address: a.address, family: a.family })));
+        else cb(null, addrs[0].address, addrs[0].family);
+      })
+      .catch((err) => cb(err));
+  };
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', eacute: 'é', egrave: 'è', aacute: 'á',
+  iacute: 'í', oacute: 'ó', uacute: 'ú', ntilde: 'ñ', uuml: 'ü', ouml: 'ö', auml: 'ä', ccedil: 'ç', ndash: '–', mdash: '—',
+  lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…', copy: '©', reg: '®', deg: '°', times: '×' };
+
+const INLINE = 'a|abbr|b|bdi|bdo|cite|code|data|dfn|em|font|i|kbd|mark|q|s|samp|small|span|strong|sub|sup|time|u|var|wbr';
+
+/** Visible text of an HTML page: no scripts or styles, entities decoded, spaces collapsed. */
+export function pageText(html) {
+  return String(html)
+    .replace(/<(script|style|noscript|template|svg)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    // Inline tags join text without a space; block tags separate it. Quoted attributes may contain ">".
+    .replace(new RegExp(`</?(?:${INLINE})\\b(?:[^>"']|"[^"]*"|'[^']*')*>`, 'gi'), '')
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')*>/g, ' ')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+);/gi, (m, n) => ENTITIES[n.toLowerCase()] ?? m)
+    .replace(/[\s\u00a0]+/g, ' ')
+    .trim();
+}
+
+const defaultLookup = (host) => dns.lookup(host, { all: true, verbatim: true });
+
+async function checkHost(url, lookup) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'not a valid address';
+  }
+  if (!['http:', 'https:'].includes(u.protocol)) return 'only http and https links can be checked';
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host)) return isPublicAddress(host) ? null : 'the address is not public';
+  let addrs;
+  try {
+    addrs = await lookup(host);
+  } catch {
+    return 'the site name does not exist';
+  }
+  if (!addrs.length || !addrs.every((a) => isPublicAddress(a.address))) return 'the site resolves to a private, not public address';
+  return null;
+}
+
+async function readLimited(res) {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MAX_BYTES) {
+      await reader.cancel();
+      break;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
+}
+
+/**
+ * Opens a web page and returns its visible text.
+ * @returns {Promise<{ok: boolean, status?: number, finalUrl?: string, text?: string, reason?: string}>}
+ */
+/** GET over node:http(s) with the pinned lookup; returns a standard Response (body decompressed). */
+function pinnedRequest(url, lookup) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, {
+      method: 'GET',
+      agent: false,
+      lookup: pinnedLookup(lookup),
+      timeout: TIMEOUT_MS,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5', 'Accept-Encoding': 'gzip, deflate, br' },
+    }, (res) => {
+      const enc = String(res.headers['content-encoding'] || '').toLowerCase();
+      let stream = res;
+      if (enc === 'gzip' || enc === 'x-gzip') stream = res.pipe(zlib.createGunzip());
+      else if (enc === 'deflate') stream = res.pipe(zlib.createInflate());
+      else if (enc === 'br') stream = res.pipe(zlib.createBrotliDecompress());
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(res.headers)) {
+        if (v !== undefined && k !== 'content-encoding' && k !== 'content-length') headers.set(k, Array.isArray(v) ? v.join(', ') : String(v));
+      }
+      const status = res.statusCode || 500;
+      const body = [101, 204, 205, 304].includes(status) ? null : Readable.toWeb(stream);
+      resolve(new Response(body, { status: status < 200 ? 500 : status, headers }));
+    });
+    req.on('timeout', () => req.destroy(Object.assign(new Error('timed out'), { name: 'TimeoutError' })));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+export async function fetchPage(url, { lookup = defaultLookup, fetchImpl } = {}) {
+  const get = fetchImpl
+    ? (u) => fetchImpl(u, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5' },
+    })
+    : (u) => pinnedRequest(u, lookup);
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const problem = await checkHost(current, lookup);
+    if (problem) return { ok: false, reason: problem };
+    let res;
+    try {
+      res = await get(current);
+    } catch (err) {
+      return { ok: false, reason: err.code === 'ENOTPUBLIC' ? 'the site resolves to an address that is not public' : `could not open the page (${err.name === 'TimeoutError' ? 'timed out' : err.message})` };
+    }
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
+      current = new URL(res.headers.get('location'), current).href;
+      continue;
+    }
+    if (res.status < 200 || res.status >= 300) return { ok: false, status: res.status, reason: `the page answered HTTP ${res.status}` };
+    const type = (res.headers.get('content-type') || '').toLowerCase();
+    if (type && !/text\/html|application\/xhtml|text\/plain/.test(type)) {
+      return { ok: false, status: res.status, reason: `not a web page (${type.split(';')[0]}); use an HTML page as the source` };
+    }
+    return { ok: true, status: res.status, finalUrl: current, text: pageText(await readLimited(res)) };
+  }
+  return { ok: false, reason: 'too many redirects' };
+}

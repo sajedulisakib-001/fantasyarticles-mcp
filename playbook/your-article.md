@@ -48,7 +48,11 @@ this, tell the user and suggest linking to it, or writing a clearly different an
 
 ## 5. Choose skills, then write
 
-Choose the skills for this article as `fantasyarticles://playbook/skills` describes. Then follow
+Choose the subject (`get_playbook` part `subjects`) and the article type that fits the user's idea (part
+`article_types`; for example `history` for how something began, `biography` for someone's achievement) and
+follow its rules.
+
+Choose the skills for this article as the skills rules describe (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`). Then follow
 the article-of-the-day playbook from step 3 (Research) to the end: title, writing, the
 human-sounding edit, honest persuasion, image, the checklist gate, saving the post, sharing pieces
 and notes. Skip its topic-choice step: the user already chose.

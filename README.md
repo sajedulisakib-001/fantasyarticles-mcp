@@ -1,14 +1,15 @@
 # FantasyArticles MCP server
 
-Lets an AI assistant (Claude Code, Claude Desktop, or any MCP client) write and manage
-content on the FantasyArticles site **safely**:
+Lets an AI assistant write and manage content on the FantasyArticles site **safely**. It works with
+any app that supports MCP: Claude, ChatGPT, Antigravity, Codex, Gemini CLI, Cursor, VS Code (Copilot),
+Windsurf and others.
 
 | The AI can | The AI cannot |
 |---|---|
 | List, search and read posts (site language by default; other languages on request) | Delete anything (there is no delete tool or API route) |
-| Create posts — saved as **drafts** for you to publish | Publish, unless its key has "Publish posts" (and, without "Manage all posts", your approval setting still applies) |
+| Create posts — saved as **drafts** for you to publish, **only after the article passed `check_article`** | Publish, unless its key has "Publish posts" (and, without "Manage all posts", your approval setting still applies) |
 | Edit a post's title, text, summary, category, tags, image, SEO fields | Change the author, post format or schedule |
-| Upload featured images (public URL or local file; JPG/PNG/WEBP ≤ 5 MB) | Fetch URLs on your machine or private network |
+| Find openly licensed images (`find_images`) and upload them with their credit; or your own / a generated image (local apps) | Use any other web image, or fetch URLs on your machine or private network |
 | List, create and rename categories; list and create tags | Move or delete categories |
 | Read recent comments (without commenters' email/IP) | Touch users, settings, payments, themes, pages, ads |
 | Export posts to a CSV for the live site's **Bulk Post Upload** | Write anything except new `.csv` files |
@@ -23,15 +24,17 @@ writes are limited per hour and key, and every API call is logged to `web/writab
 ## How it fits together
 
 ```
-Claude ──MCP (stdio)──▶ mcp/src/server.mjs ──HTTPS + token──▶ web/  /api/ai/v1/*  (PHP, CodeIgniter)
-   (your computer)          (your computer)                      (your local site)
+AI app ──MCP──▶ src/server.mjs ──HTTPS + your AI key──▶ the site  /api/ai/v1/*  (PHP)
+                (your computer)
 ```
 
-The MCP server runs on **your computer** (Node.js 20+). The hosting only ever needs the PHP site.
+The MCP server runs on **your computer** (Node.js 20+); the hosting only needs the PHP site.
+Apps on your computer start it themselves (stdio). ChatGPT works from OpenAI's servers, so it reaches the
+MCP server through a tunnel and you sign in with your AI key ([ChatGPT](#chatgpt) below).
 
-## Setup (local site)
+## Setup
 
-1. **Switch the API on** in `web/.env` (this switch can only be changed in the file):
+1. **Switch the API on** in the site's `.env` (this switch can only be changed in the file):
    ```ini
    AI_API_ENABLED = true
    ```
@@ -40,32 +43,145 @@ The MCP server runs on **your computer** (Node.js 20+). The hosting only ever ne
    Add post → posts, images, CSV; Manage all posts → other people's posts and publishing without approval;
    Categories → categories; Tags → tags; Comments → reading comments.
    **Create a key**: open **Admin → My AI keys → Create a new key**, tick what the AI may do, enter your
-   password and copy the key it shows (shown only once). Then copy `mcp/.env.example` to `mcp/.env` and set
-   `AI_API_TOKEN=<the key>`. The site's address is **not** set here: the MCP server reads `app.baseURL` from
-   `web/.env`, so a new domain is changed in that one place (then restart your AI app).
+   password and copy the key it shows (shown only once).
    - Pause, revoke or change your keys on the same page. Super admins see everyone's keys in **Admin → AI settings**.
-   - The older single key in `web/.env` (`AI_API_TOKEN`, `AI_API_USER_ID`, …) still works and also follows
-     its user's role. Remove `AI_API_TOKEN` from `web/.env` once you use a key from My AI keys.
-3. **Install**: `cd mcp && npm install`
-4. **Connect Claude Code** (the token stays in `mcp/.env`, not in Claude's config):
+   - The older single key in the site's `.env` (`AI_API_TOKEN`, `AI_API_USER_ID`, …) still works and also follows
+     its user's role. Remove it once you use a key from My AI keys.
+3. **Install**: `npm install`, then copy `.env.example` to `.env` and set `AI_API_TOKEN=<your key>`.
+   The site's address is **not** set here: the server reads `app.baseURL` from the site's `.env`
+   (`../web/.env`), so a new domain is changed in that one place (then restart your AI app).
+   The server reads this `.env` itself, so the app settings below only need the path to `src/server.mjs`.
+   (You can also put `AI_API_TOKEN` in the app's own MCP settings as an environment variable instead.)
+4. **Connect your AI app** (below), then ask it something like: *"Set up FantasyArticles"* and later
+   *"Write today's article"* or *"Write an article about my rooftop garden from these notes: …"*.
+
+Replace `/path/to/fantasyarticles-mcp` with the folder of this repo.
+
+### Claude Code
+
+```bash
+claude mcp add fantasyarticles -- node /path/to/fantasyarticles-mcp/src/server.mjs
+claude mcp list    # should show: fantasyarticles … ✓ Connected
+```
+
+### Claude Desktop, Antigravity, Cursor, Windsurf, Gemini CLI
+
+They use the same JSON. Put it in the app's MCP config file:
+
+| App | File |
+|---|---|
+| Claude Desktop | `claude_desktop_config.json` (Settings → Developer → Edit Config) |
+| Antigravity | `mcp_config.json` (Agent panel → … → MCP Servers → Manage MCP Servers → View raw config) |
+| Cursor | `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project) |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+| Gemini CLI | `~/.gemini/settings.json` (or run `gemini mcp add fantasyarticles node /path/to/fantasyarticles-mcp/src/server.mjs`) |
+
+```json
+{
+  "mcpServers": {
+    "fantasyarticles": {
+      "command": "node",
+      "args": ["/path/to/fantasyarticles-mcp/src/server.mjs"]
+    }
+  }
+}
+```
+
+### Codex (OpenAI's coding agent: CLI, IDE extension and app)
+
+```bash
+codex mcp add fantasyarticles -- node /path/to/fantasyarticles-mcp/src/server.mjs
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.fantasyarticles]
+command = "node"
+args = ["/path/to/fantasyarticles-mcp/src/server.mjs"]
+```
+
+### VS Code (Copilot agent mode)
+
+`.vscode/mcp.json` in your project (or **MCP: Add Server** from the command palette):
+
+```json
+{
+  "servers": {
+    "fantasyarticles": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/fantasyarticles-mcp/src/server.mjs"]
+    }
+  }
+}
+```
+
+### Any other MCP app
+
+Add a local (stdio) MCP server with command `node` and argument `/path/to/fantasyarticles-mcp/src/server.mjs`.
+App menus and file locations change between versions; if one above differs, look for "MCP servers" in the app's settings.
+
+### ChatGPT
+
+ChatGPT runs on OpenAI's servers and can't start a program on your computer. Instead:
+
+1. **Open a tunnel** that gives this computer's MCP server a public https address, for example with
+   [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/):
    ```bash
-   claude mcp add fantasyarticles -- node --env-file=/path/to/fantasyarticles-mcp/.env /path/to/fantasyarticles-mcp/src/server.mjs
-   claude mcp list    # should show: fantasyarticles … ✓ Connected
+   cloudflared tunnel --url http://localhost:8787
    ```
-   **Claude Desktop** (`claude_desktop_config.json`):
-   ```json
-   {
-     "mcpServers": {
-       "fantasyarticles": {
-         "command": "node",
-         "args": ["--env-file=/path/to/fantasyarticles-mcp/.env",
-                  "/path/to/fantasyarticles-mcp/src/server.mjs"]
-       }
-     }
-   }
-   ```
-5. Ask Claude something like: *"List the categories, then write a draft post about octopus
-   intelligence in Science, with a featured image from <public image URL>."*
+   It prints an address like `https://something.trycloudflare.com`. Put it in `.env`:
+   `MCP_PUBLIC_URL=https://something.trycloudflare.com`
+2. **Start the server in HTTP mode** (second terminal): `npm run http`. It prints the URL to add in ChatGPT.
+3. **In ChatGPT** (web): Settings → Apps & Connectors (called Plugins in some versions) → add a custom
+   MCP server / connector with the URL `https://something.trycloudflare.com/mcp` and **OAuth** sign-in.
+   Your ChatGPT plan must allow custom MCP connectors.
+4. ChatGPT opens a FantasyArticles sign-in page: paste your AI key from **Admin → My AI keys**. ChatGPT
+   then acts with that key only. The key stays on your computer; ChatGPT never sees it.
+
+Good to know:
+- It works only while both commands run. Stop them with Ctrl+C.
+- A quick tunnel gets a new address each time: update `MCP_PUBLIC_URL` and the connector. A named
+  Cloudflare tunnel keeps one address.
+- The HTTP server listens on this computer only (127.0.0.1); the tunnel is the only way in. Each person
+  signs in with their own key; sign-ins last until the server restarts.
+- Apps connected this way never touch files on your computer: images are added from public URLs only,
+  the content report comes from the site, and CSVs (for Bulk Post Upload, or when a post can't be
+  delivered) are returned in the chat for you to save, not written to your disk.
+- The same HTTP mode works for other apps that connect to remote MCP servers by URL with OAuth.
+
+## What the AI writes about
+
+Every field: technology and AI, science, space and maths, history and how companies started, people who
+made history, entertainment, music, games, viral stories (fact-checked), world news explained, sports,
+health, money, travel, food, culture and more: the subject map in `playbook/subjects.md`. Each article
+has a type with its own rules (`playbook/article-types.md`): history, biography, explainer, news, fact
+check, how-to, list, comparison or guide. If no category fits a new article, the AI creates one (as a
+subcategory of the closest category, when its key allows it) and tells you.
+
+## How every article is checked
+
+The AI can't save an article until the server has checked it (`check_article`):
+
+- **Real sources:** at least 3 sources from 3 different sites. The server opens each page and looks for the
+  sentence the AI quotes from it, so made-up facts and links fail. Every source must be linked in the article.
+- **A licensed image:** the featured image must come from `find_images` (Openverse: CC0, public domain,
+  CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
+  credit. The credit (title, creator, licence) is saved as the image caption and added under the article.
+- **Skills:** the AI must say which skills it used for the article, or why none could be used.
+- **Article type rules:** history and biography articles need 4 sources and real dates; news and fact
+  checks must give the date; fact checks need a verdict; health and money articles must say they are not advice.
+- **The process itself:** the AI must start with `start_article` (it gets the checklist, the rules and a
+  summary of the reader report, plus an ARTICLE ID that `check_article` requires).
+- **Structure and style:** at least 3 sections, a Sources heading, an FAQ, links to 2 of our own posts once the
+  site has posts, and no machine-sounding phrases ("delve", "rich tapestry" …).
+- **SEO fields:** `create_post` requires a summary, a meta description and 3 to 6 tags.
+- **Length and repeats:** at least 500 words, and no post with the same title already on the site.
+
+It returns a `verification_id`; `create_post` refuses anything without one, and any change to the article
+needs a new check. Pages that only show their text with JavaScript can't be checked: the AI must use another
+source for that fact.
 
 ## Moving posts with a CSV file
 
@@ -98,18 +214,20 @@ favourites worth refreshing, plus plain-English recommendations. You can see it 
 - If the AI can't reach the site, click **Download for your AI** and give it the file
   (`get_content_insights` with `file_path`).
 
-The **playbook** (`mcp/playbook/`) is the AI's rulebook for one great article a day: choose the topic from the
+The **playbook** (`playbook/`) is the AI's rulebook for one great article a day: choose the topic from the
 report, research with real sources, 10 title options, a direct answer near the top, FAQ, sources, links to
 your other posts, an edit to remove machine-sounding phrases, an image you may use, then a draft plus
-ready-to-post sharing pieces. In Claude, run the prompt **setup_agent** once, then either:
+ready-to-post sharing pieces. Ask your AI once to *"set up FantasyArticles"*, then ask for articles in two ways.
+Every app gets these as tools (`start_article`, `get_playbook`); apps that show MCP prompts (like Claude) also
+list them as **setup_agent**, **article_of_the_day** and **write_my_article**.
 
-- **article_of_the_day**: the AI picks the topic from what readers like (you may give a topic), or
-- **write_my_article**: you give the topic and your own information (facts, notes, links, your experience,
+- **Article of the day**: the AI picks the topic from what readers like (you may give a topic), or
+- **Your own article**: you give the topic and your own information (facts, notes, links, your experience,
   angle, audience, tone). The AI builds the article from your material, checks your facts, keeps your
   voice, and asks before publishing private details. You can also just say it in chat, e.g.
   *"Write an article about my rooftop garden; here are my notes: …"*.
 
-For each article the AI decides which skills it needs (`mcp/playbook/skills.md` maps needs to skills, such as
+For each article the AI decides which skills it needs (`playbook/skills.md` maps needs to skills, such as
 recent opinions → last30days, scientific data → claude-scientific-skills, image → imagegen). If none fits, it
 searches with **find-skills**. It runs a safety check, tells you the cost and risks, and installs nothing
 without your yes.

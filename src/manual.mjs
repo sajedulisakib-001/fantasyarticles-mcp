@@ -68,7 +68,7 @@ export function postToRow(post) {
     post_format: 'article',
     video_embed_code: '',
     image_url: post.image_url ?? '',
-    image_description: '',
+    image_description: post.image_description ?? '',
     tags: post.tags ?? [],
     meta_title: post.meta_title ?? '',
     meta_description: post.meta_description ?? '',
@@ -99,12 +99,19 @@ export async function saveManualCsv(post, dir) {
 }
 
 /** The message the agent gets (and should pass on) when create_post could not reach the site. */
-export function notPostedMessage(err, file, post) {
+/** The Bulk Post Upload CSV for one post, as text (for apps that can't reach files on this computer). */
+export function postCsvText(post) {
+  return toCsv([postToRow(post)]).replace(/^\uFEFF/, '');
+}
+
+export function notPostedMessage(err, file, post, csvText) {
   const lines = [
     `NOT POSTED — the site did not accept the request (${err.code}: ${err.message}).`,
     file
       ? `The article was not lost: I saved it as ${file}`
-      : 'I could not save a CSV either, so give the user the article text to paste in by hand.',
+      : csvText
+        ? `The article was not lost. Give the user this CSV to save as fantasyarticles-post.csv:\n\n\`\`\`csv\n${csvText}\`\`\``
+        : 'I could not save a CSV either, so give the user the article text to paste in by hand.',
     '',
     'Tell the user to post it manually:',
     '1. Log in to the site and open Admin → Bulk Post Upload.',

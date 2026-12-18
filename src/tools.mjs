@@ -4,12 +4,19 @@ import { open, readFile, stat } from 'node:fs/promises';
 import { extname, isAbsolute, resolve, join } from 'node:path';
 import { homedir } from 'node:os';
 import { ApiError } from './client.mjs';
-import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage } from './manual.mjs';
+import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage, postCsvText } from './manual.mjs';
+import { articleHtml } from './html.mjs';
+import { searchImages, lookupImageRef, rememberCredit, ownCredit } from './images.mjs';
+import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
+import { fetchPage as guardedFetchPage } from './netguard.mjs';
+
+/** Post fields with the content reduced to the article (never a whole web page). */
+const withArticle = (a) => (typeof a.content === 'string' ? { ...a, content: articleHtml(a.content) } : a);
 
 export const TOOL_NAMES = [
   'list_posts', 'get_post', 'create_post', 'update_post', 'upload_image', 'list_categories',
   'create_category', 'update_category', 'list_tags', 'create_tag', 'list_recent_comments', 'export_posts_csv',
-  'get_content_insights', 'add_insight_note', 'check_connection',
+  'get_content_insights', 'add_insight_note', 'check_connection', 'find_images', 'check_article',
 ];
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -18,7 +25,7 @@ const IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'];
 const id = z.number().int().positive();
 const postFields = {
   title: z.string().min(1).max(255).describe('Post title'),
-  content: z.string().min(1).describe('Post body as HTML (h2, h3, p, ul/ol, a, img, blockquote, table, YouTube/Vimeo iframes). Scripts and styles are removed.'),
+  content: z.string().min(1).describe('The article body only, as an HTML fragment: h2, h3, p, ul/ol, li, a, img, blockquote, table, strong, em, YouTube/Vimeo iframes. Never a whole page: no <!DOCTYPE>, <html>, <head>, <body>, <header>, <nav>, <footer>, <h1>, <style> or <script> (the title field is the h1).'),
   summary: z.string().max(5000).optional().describe('Short summary shown in lists'),
   category_id: id.describe('Category id from list_categories'),
   tags: z.array(z.string().min(1).max(50)).max(15).optional().describe('Up to 15 tags'),
@@ -83,9 +90,24 @@ async function checkLocalImage(filePath) {
 /**
  * @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} server
  * @param {ReturnType<import('./client.mjs').createClient>} client
- * @param {{manualDir?: string}} [options] where to save the CSV when a post cannot be delivered
+ * @param {{manualDir?: string, remote?: boolean}} [options] manualDir: where to save the CSV when a post cannot be delivered.
+ *   remote: the app connects over the network (HTTP mode): no tool reads or writes files on this computer;
+ *   CSVs are returned as text instead.
  */
-export function registerTools(server, client, { manualDir = join(homedir(), 'Downloads') } = {}) {
+export function registerTools(server, client, { manualDir = join(homedir(), 'Downloads'), remote = false, imagesFetch = fetch, fetchPage = guardedFetchPage, siteUrl } = {}) {
+  const postKeys = Object.keys(postFields);
+
+  /** The body to save: cleaned content plus the image credit (caption and a line under the article). */
+  const withCredit = (body, v) => {
+    if (v.imageId && (body.image_id === undefined || body.image_id === null)) body.image_id = Number(v.imageId);
+    if (v.credit && body.content !== undefined) {
+      body.content = `${body.content}\n${v.credit.html}`;
+      body.image_description = v.credit.text.slice(0, 255);
+    }
+    return body;
+  };
+  const gateFail = (reason) => fail(`validation_failed: ${reason} Run check_article on the final article (title, content, image_id, sources, skills) and pass the verification_id it returns.`);
+
   const readOnly = { readOnlyHint: true, destructiveHint: false };
   const write = { readOnlyHint: false, destructiveHint: false };
 
@@ -109,54 +131,159 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     annotations: readOnly,
   }, safe(async (a) => ok(await client.get(`/posts/${a.id}`))));
 
+  server.registerTool('check_article', {
+    title: 'Check the article before saving',
+    description: 'Required before create_post (and before update_post changes content). Opens every source page and checks that '
+      + 'your quote really appears there, that at least 3 sources from 3 different sites are verified and linked in the article, '
+      + 'that the featured image came from upload_image (licence and credit known), that you list the skills you used '
+      + '(or why none), the length, the rules of the article type (history and biography: 4 sources and real dates; news: the date; '
+      + 'fact check: a verdict; health and money: not-advice line), and that the site has no post with the same title. '
+      + 'Returns errors to fix, or a verification_id. '
+      + 'For each source give the page URL and one sentence copied EXACTLY from that page (20–300 characters) that supports your text.',
+    inputSchema: {
+      article_id: z.string().max(100).describe('The ARTICLE ID that start_article gave you'),
+      title: z.string().min(1).max(255),
+      article_type: z.enum(ARTICLE_TYPES).describe('The article type (get_playbook part "article_types"); its rules are checked'),
+      subject: z.enum(SUBJECTS).describe('The subject area (get_playbook part "subjects")'),
+      content: z.string().min(1).describe('The final article HTML exactly as you will save it'),
+      image_id: id.optional().describe('Featured image id from upload_image'),
+      sources: z.array(z.object({
+        url: z.string().url().describe('The page you used'),
+        quote: z.string().max(400).describe('A sentence copied exactly from that page'),
+      })).min(1).max(12),
+      skills_used: z.array(z.object({ name: z.string().min(1).max(100), purpose: z.string().max(300).optional() })).max(20).optional()
+        .describe('Skills you used for this article and what for'),
+      no_skills_reason: z.string().max(500).optional().describe('Only if no skill could be used: why'),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, safe(async (a) => ok(await checkArticle(a, { client, siteUrl, fetchPage }))));
+
   server.registerTool('create_post', {
     title: 'Create post',
-    description: 'Create a new article. It is saved as a DRAFT for the site owner to review and publish. '
-      + 'Call list_categories first to pick category_id. To add a featured image, call upload_image first and pass its id as image_id. '
+    description: 'Save a checked article as a DRAFT for the site owner to review and publish. Requires the verification_id from '
+      + 'check_article for exactly this content (start_article explains the whole process). The image credit is added automatically. '
+      + 'Call list_categories first to pick category_id. '
       + 'If the site cannot be reached or refuses the request, the article is saved as a CSV file instead and the result '
       + 'starts with NOT POSTED: then tell the user to upload that file in Admin → Bulk Post Upload (or paste it in by hand).',
-    inputSchema: postFields,
+    inputSchema: {
+      ...postFields,
+      summary: z.string().min(40).max(5000).describe('Required: 1–2 sentences shown in lists'),
+      meta_description: z.string().min(50).max(200).describe('Required: 120–160 characters for search results'),
+      tags: z.array(z.string().min(1).max(50)).min(3).max(8).describe('Required: 3 to 6 tags, reuse existing ones (list_tags)'),
+      verification_id: z.string().max(100).describe('From check_article'),
+    },
     annotations: write,
   }, safe(
-    async (a) => ok(await client.post('/posts', pick(a, Object.keys(postFields)))),
+    async (a) => {
+      const art = withArticle(a);
+      const v = peekVerification(a.verification_id, art.content, a.image_id);
+      if (!v.ok) return gateFail(v.reason);
+      const data = await client.post('/posts', withCredit(pick(art, postKeys), v));
+      consumeVerification(a.verification_id);
+      return ok({ ...data, next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
+        + 'the skills you used, and give them the sharing pieces (playbook step 10).' });
+    },
     async (err, a) => {
-      const file = await saveManualCsv(a, manualDir).catch(() => null);
-      return fail(notPostedMessage(err, file, a));
+      const art = withArticle(a);
+      const v = peekVerification(a.verification_id, art.content, a.image_id);
+      const post = v.ok ? { ...art, ...withCredit(pick(art, postKeys), v) } : art;
+      if (remote) return fail(notPostedMessage(err, null, post, postCsvText(post)));
+      const file = await saveManualCsv(post, manualDir).catch(() => null);
+      return fail(notPostedMessage(err, file, post));
     },
   ));
 
   server.registerTool('update_post', {
     title: 'Update post',
     description: 'Change some fields of an existing post; fields you leave out stay as they are. '
+      + 'Changing content needs a verification_id from check_article for the new content. '
       + 'The author, format and publish state do not change. Changing the title keeps the URL slug unless you pass slug.',
     inputSchema: {
       id,
       ...Object.fromEntries(Object.entries(postFields).map(([k, v]) => [k, v.optional()])),
+      verification_id: z.string().max(100).optional().describe('From check_article; required when content changes'),
     },
     annotations: write,
   }, safe(
-    async (a) => ok(await client.patch(`/posts/${a.id}`, pick(a, Object.keys(postFields)))),
+    async (a) => {
+      const art = withArticle(a);
+      let body = pick(art, postKeys);
+      if (art.content !== undefined) {
+        const v = peekVerification(a.verification_id, art.content, a.image_id);
+        if (!v.ok) return gateFail(v.reason);
+        body = withCredit(body, v);
+        const data = await client.patch(`/posts/${a.id}`, body);
+        consumeVerification(a.verification_id);
+        return ok(data);
+      }
+      return ok(await client.patch(`/posts/${a.id}`, body));
+    },
     (err, a) => fail(notSavedMessage(err, `make these changes to post ${a.id}`)),
   ));
 
+  server.registerTool('find_images', {
+    title: 'Find licensed images',
+    description: 'Search openly licensed images the site may use (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
+      + 'museums …; never non-commercial or no-derivatives). Each result has an image_ref, licence, creator, source page and credit. '
+      + 'Pick one that truly shows the article\'s subject, then call upload_image with its image_ref and good alt text. '
+      + 'Use short, concrete search words (e.g. "octopus reef", not a sentence); try 2 or 3 searches if needed.',
+    inputSchema: {
+      query: z.string().min(2).max(200).describe('What the image should show'),
+      page: z.number().int().min(1).max(10).optional(),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, async (a) => {
+    try {
+      const images = await searchImages(a.query, { fetchImpl: imagesFetch, page: a.page });
+      return ok({
+        images,
+        next_step: images.length
+          ? 'Choose the image that best shows the subject (check the title and source page), then call upload_image with its image_ref and alt text. The credit is added to the post automatically.'
+          : 'No usable image found: try other, simpler search words.',
+      });
+    } catch (err) {
+      return fail(`The image search could not be reached (${err.message}). Try again in a minute, or ask the user for an image of their own`
+        + (remote ? '.' : ' (a local file: upload_image with file_path and credit).'));
+    }
+  });
+
   server.registerTool('upload_image', {
     title: 'Upload image',
-    description: 'Upload a featured image from a public URL or a local file (JPG, PNG or WEBP, max 5 MB). '
-      + 'Returns an image id to use as image_id. Images added from a public URL can be carried over by export_posts_csv.',
+    description: (remote
+      ? 'Upload the featured image chosen with find_images (pass its image_ref). '
+      : 'Upload the featured image: an image chosen with find_images (pass image_ref), or a local file the user gave you or '
+        + 'that you generated (file_path plus credit, e.g. "Photo by the author" or "AI-generated image"). ')
+      + 'Images from anywhere else on the web are not allowed (copyright). JPG, PNG or WEBP, max 5 MB. Returns the image id for '
+      + 'check_article and create_post; the credit is added to the post automatically.',
     inputSchema: {
-      url: z.string().url().optional().describe('Public http(s) image URL'),
-      file_path: z.string().optional().describe('Absolute path of a local image file'),
-      alt: z.string().max(255).optional().describe('Alt text describing the image'),
+      image_ref: z.string().max(100).optional().describe('image_ref from find_images'),
+      ...(remote ? {} : {
+        file_path: z.string().optional().describe('Absolute path of a local image file (the user\'s own or generated)'),
+        credit: z.string().min(3).max(200).optional().describe('Who made the local image, e.g. "Photo by the author"'),
+      }),
+      alt: z.string().min(5).max(255).describe('Alt text: what the image shows, for readers who can\'t see it'),
     },
     annotations: write,
   }, safe(async (a) => {
-    if (!!a.url === !!a.file_path) return fail('validation_failed: Give exactly one of url or file_path.');
-    if (a.file_path) {
-      const path = isAbsolute(a.file_path) ? a.file_path : resolve(a.file_path);
-      await checkLocalImage(path);
-      return ok(await client.upload(path, a.alt));
+    if (!!a.image_ref === !!a.file_path) {
+      return fail(remote
+        ? 'validation_failed: Give the image_ref of an image from find_images.'
+        : 'validation_failed: Give exactly one of image_ref (from find_images) or file_path (a local file, with credit).');
     }
-    return ok(await client.post('/images', pick(a, ['url', 'alt'])));
+    if (a.image_ref) {
+      const img = lookupImageRef(a.image_ref);
+      if (!img) return fail('validation_failed: Unknown or expired image_ref. Call find_images again and use one of its image_refs.');
+      const data = await client.post('/images', { url: img.url, alt: a.alt });
+      rememberCredit(data.id, img.credit);
+      return ok({ ...data, credit: img.credit.text });
+    }
+    if (!a.credit) return fail('validation_failed: A local image needs a credit: who made it (e.g. "Photo by the author" or "AI-generated image").');
+    const path = isAbsolute(a.file_path) ? a.file_path : resolve(a.file_path);
+    await checkLocalImage(path);
+    const data = await client.upload(path, a.alt);
+    const credit = ownCredit(a.credit);
+    rememberCredit(data.id, credit);
+    return ok({ ...data, credit: credit.text });
   }, (err) => fail(notSavedMessage(err, 'add the image'))));
 
   server.registerTool('list_categories', {
@@ -213,14 +340,25 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
 
   server.registerTool('export_posts_csv', {
     title: 'Export posts to CSV',
-    description: 'Save chosen posts as a CSV file for the live site: the owner uploads it in Admin → Bulk Post Upload. '
-      + 'Writes a new .csv file (never overwrites). Default location: ~/Downloads/fantasyarticles-export-<time>.csv.',
+    description: remote
+      ? 'Make a CSV of chosen posts for the live site and return it as text: the user saves it as a .csv file and uploads it in Admin → Bulk Post Upload.'
+      : 'Save chosen posts as a CSV file for the live site: the owner uploads it in Admin → Bulk Post Upload. '
+        + 'Writes a new .csv file (never overwrites). Default location: ~/Downloads/fantasyarticles-export-<time>.csv.',
     inputSchema: {
       post_ids: z.array(id).min(1).max(100),
-      output_path: z.string().optional().describe('Absolute path ending in .csv'),
+      ...(remote ? {} : { output_path: z.string().optional().describe('Absolute path ending in .csv') }),
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, safe(async (a) => {
+    if (remote) {
+      const data = await client.post('/posts/export', { post_ids: a.post_ids });
+      return ok({
+        csv: data.csv,
+        rows: data.rows,
+        warnings: data.warnings,
+        next_step: 'Give the user this CSV to save as a .csv file, then upload it on the live site in Admin → Bulk Post Upload (draft or publish).',
+      });
+    }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const out = a.output_path
       ? (isAbsolute(a.output_path) ? a.output_path : resolve(a.output_path))
@@ -251,17 +389,21 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     title: 'Get the content report',
     description: 'The shared report every writer uses: which published posts readers like most, trending posts, strong and '
       + 'weak categories and tags, title words and formats that do best, content gaps, posts worth refreshing, plain-English '
-      + 'recommendations and the owner\'s editor notes. Read it before choosing a topic. If the site cannot be reached, pass '
-      + 'file_path: the JSON the user downloads from Admin → AI insights → Download for your AI.',
+      + 'recommendations and the owner\'s editor notes. Read it before choosing a topic, together with the playbook (start_article or get_playbook).'
+      + (remote ? '' : ' If the site cannot be reached, pass file_path: the JSON the user downloads from Admin → AI insights → Download for your AI.'),
     inputSchema: {
       lang_id: id.optional().describe('Language id; defaults to the site language'),
-      file_path: z.string().optional().describe('Absolute path of a downloaded content-insights .json file (no site call)'),
+      ...(remote ? {} : { file_path: z.string().optional().describe('Absolute path of a downloaded content-insights .json file (no site call)') }),
     },
     annotations: readOnly,
   }, safe(async (a) => {
-    if (a.file_path) return readReportFile(a.file_path);
+    if (!remote && a.file_path) return readReportFile(a.file_path);
     return ok(await client.get('/insights', pick(a, ['lang_id'])));
-  }, (err) => fail([
+  }, (err) => fail(remote ? [
+    `The report could not be loaded from the site (${err.code}: ${err.message}).`,
+    'Ask the user to open Admin → AI insights on the site and share the main points (top posts, strong categories, recommendations).',
+    'Until then, write without the report and say so.',
+  ].join('\n') : [
     `The report could not be loaded from the site (${err.code}: ${err.message}).`,
     'Ask the user to open Admin → AI insights on the site, click "Download for your AI", and tell you where the file is.',
     'Then call get_content_insights again with file_path set to that file. Until then, write without the report and say so.',

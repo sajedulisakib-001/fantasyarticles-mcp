@@ -1,6 +1,6 @@
 {
   "name": "fantasyarticles-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "MCP server that lets an AI assistant manage FantasyArticles content safely (drafts, images, categories, tags) and write better articles from a shared content report.",
   "type": "module",
   "private": true,
@@ -9,13 +9,16 @@
   },
   "scripts": {
     "start": "node src/server.mjs",
-    "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\""
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
+    "http": "node src/server.mjs --http"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
     "zod": "4.6.7"
   }
 }

@@ -1,0 +1,147 @@
+// Images come only from find_images (open licences allowed for a site that earns money) or from a file the
+// user gives, and always carry a credit. Openverse is faked; no network is used.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { createClient } from '../../src/client.mjs';
+import { registerTools } from '../../src/tools.mjs';
+import { searchImages, creditFor } from '../../src/images.mjs';
+
+const TOKEN = 'test-token-0123456789abcdef0123456789';
+const fixture = (n) => fileURLToPath(new URL(`../fixtures/${n}`, import.meta.url));
+
+const RESULTS = [
+  { id: 'a', title: 'Octopus vulgaris', url: 'https://img.example/a.jpg', creator: 'Ann Diver', license: 'by-sa', license_version: '2.0',
+    license_url: 'https://creativecommons.org/licenses/by-sa/2.0/', foreign_landing_url: 'https://flickr.example/a', width: 1600, height: 1200,
+    filetype: 'jpg', source: 'flickr' },
+  { id: 'b', title: 'NC photo', url: 'https://img.example/b.jpg', creator: 'X', license: 'by-nc', license_version: '4.0',
+    license_url: 'https://creativecommons.org/licenses/by-nc/4.0/', foreign_landing_url: 'https://x.example/b', filetype: 'jpg' },
+  { id: 'c', title: 'ND photo', url: 'https://img.example/c.jpg', creator: 'Y', license: 'by-nd', license_version: '4.0',
+    license_url: 'https://creativecommons.org/licenses/by-nd/4.0/', foreign_landing_url: 'https://y.example/c', filetype: 'jpg' },
+  { id: 'd', title: 'Old engraving', url: 'https://img.example/d.png', creator: '', license: 'pdm', license_version: '1.0',
+    license_url: 'https://creativecommons.org/publicdomain/mark/1.0/', foreign_landing_url: 'https://museum.example/d', filetype: 'png' },
+  { id: 'e', title: 'Animated', url: 'https://img.example/e.gif', creator: 'Z', license: 'cc0', license_version: '1.0',
+    license_url: 'https://creativecommons.org/publicdomain/zero/1.0/', foreign_landing_url: 'https://z.example/e', filetype: 'gif' },
+];
+let openverseCalls = [];
+const fakeOpenverse = async (url) => {
+  openverseCalls.push(String(url));
+  return new Response(JSON.stringify({ result_count: RESULTS.length, results: RESULTS }), { headers: { 'content-type': 'application/json' } });
+};
+
+test('search_keeps_only_commercial_reuse_licences', async () => {
+  const imgs = await searchImages('octopus', { fetchImpl: fakeOpenverse });
+  assert.deepEqual(imgs.map((i) => i.title), ['Octopus vulgaris', 'Old engraving']);
+  const a = imgs[0];
+  assert.equal(a.license, 'CC BY-SA 2.0');
+  assert.equal(a.source_page, 'https://flickr.example/a');
+  assert.match(a.credit, /Octopus vulgaris.*Ann Diver.*CC BY-SA 2\.0/);
+  assert.match(a.image_ref, /^img_[A-Za-z0-9_-]{16,}$/);
+  assert.match(openverseCalls.at(-1), /api\.openverse\.org\/v1\/images\/\?.*q=octopus/);
+  assert.match(openverseCalls.at(-1), /license=cc0%2Cpdm%2Cby%2Cby-sa|license=cc0,pdm,by,by-sa/);
+});
+
+// ---- tools ----
+let site;
+let requests = [];
+let nextImageId = 50;
+let mcp;
+let remoteMcp;
+
+async function connect(siteUrl, opts) {
+  const server = new McpServer({ name: 'test', version: '0.0.0' });
+  registerTools(server, createClient({ siteUrl, token: TOKEN }), { manualDir: mkdtempSync(join(tmpdir(), 'fa-img-')), imagesFetch: fakeOpenverse, ...opts });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const client = new Client({ name: 't', version: '0' });
+  await client.connect(c);
+  return client;
+}
+
+before(async () => {
+  site = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks);
+      let body = null;
+      try { body = JSON.parse(raw.toString('utf8')); } catch { /* multipart */ }
+      requests.push({ method: req.method, url: req.url, body, raw, type: req.headers['content-type'] });
+      res.setHeader('Content-Type', 'application/json');
+      res.statusCode = 201;
+      res.end(JSON.stringify({ ok: true, data: { id: nextImageId++ } }));
+    });
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${site.address().port}`;
+  mcp = await connect(url, {});
+  remoteMcp = await connect(url, { remote: true });
+});
+
+after(async () => {
+  await mcp.close();
+  await remoteMcp.close();
+  await new Promise((r) => site.close(r));
+});
+
+beforeEach(() => { requests = []; });
+
+const text = (r) => r.content.map((c) => c.text).join('\n');
+const json = (r) => JSON.parse(text(r));
+
+test('find_images_tool_lists_licensed_images', async () => {
+  const r = await mcp.callTool({ name: 'find_images', arguments: { query: 'octopus' } });
+  assert.ok(!r.isError, text(r));
+  const d = json(r);
+  assert.equal(d.images.length, 2);
+  assert.ok(d.images.every((i) => i.image_ref && i.license && i.credit && i.source_page));
+  assert.match(d.next_step, /upload_image/);
+});
+
+test('upload_by_image_ref_sends_url_and_remembers_credit', async () => {
+  const ref = json(await mcp.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images[0].image_ref;
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { image_ref: ref, alt: 'A common octopus on a reef' } });
+  assert.ok(!r.isError, text(r));
+  assert.deepEqual(requests[0].body, { url: 'https://img.example/a.jpg', alt: 'A common octopus on a reef' });
+  const id = json(r).id;
+  assert.match(creditFor(id).text, /Ann Diver.*CC BY-SA 2\.0/);
+  assert.match(json(r).credit, /Ann Diver/);
+});
+
+test('unknown_image_ref_refused', async () => {
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { image_ref: 'img_made_up_0123456789abcdef', alt: 'Something here' } });
+  assert.ok(r.isError);
+  assert.match(text(r), /find_images/);
+  assert.equal(requests.length, 0);
+});
+
+test('raw_url_no_longer_accepted', async () => {
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { url: 'https://example.com/random.jpg', alt: 'Random image' } });
+  assert.ok(r.isError);
+  assert.equal(requests.length, 0);
+});
+
+test('local_file_needs_a_credit', async () => {
+  const noCredit = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('sample.jpg'), alt: 'Blue square' } });
+  assert.ok(noCredit.isError);
+  assert.match(text(noCredit), /credit/);
+  assert.equal(requests.length, 0);
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('sample.jpg'), alt: 'Blue square', credit: 'Photo by the author' } });
+  assert.ok(!r.isError, text(r));
+  assert.equal(creditFor(json(r).id).text, 'Photo by the author');
+});
+
+test('remote_upload_is_image_ref_only', async () => {
+  const tools = Object.fromEntries((await remoteMcp.listTools()).tools.map((t) => [t.name, t]));
+  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'image_ref']);
+  const ref = json(await remoteMcp.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images[1].image_ref;
+  const r = await remoteMcp.callTool({ name: 'upload_image', arguments: { image_ref: ref, alt: 'An old engraving of an octopus' } });
+  assert.ok(!r.isError, text(r));
+});

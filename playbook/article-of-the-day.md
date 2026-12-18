@@ -6,6 +6,25 @@ article beats three average ones. Publish nothing you could not defend line by l
 
 Work through the steps in order. Steps marked **gate** stop the run until they pass.
 
+**The server enforces the essentials.** `create_post` refuses an article without a `verification_id` from
+`check_article`, and `check_article` only passes when:
+
+- at least 3 sources from 3 different sites open, and each contains the exact sentence you quote from it;
+- every one of those sources is linked in the article;
+- the featured image came from `find_images` + `upload_image` (licence and credit known);
+- you list the skills you used (or say why none could be used);
+- you pass the ARTICLE ID from `start_article` (so the checklist and rules were read);
+- at least 3 `h2` sections, a "Sources" heading, and an FAQ section (except news and fact checks);
+- at least 2 links to our own posts once the site has a few posts;
+- no machine-sounding phrases ("delve", "in today's fast-paced world", "rich tapestry" …);
+- the rules of the article type (history and biography: 4 sources and real dates; news: the date;
+  fact check: a verdict; health and money: a not-advice line);
+- the article has at least 500 words and the site has no post with the same title.
+
+`create_post` also requires a summary, a meta description (50–200 characters) and 3 to 6 tags.
+
+Changing the article after the check means checking again. Don't try to get around this: fix what it reports.
+
 ## 1. Connect and read the report
 
 1. Call `check_connection`. If the site cannot be reached, keep going: `create_post` will save
@@ -31,7 +50,10 @@ Collect 3 to 5 candidate topics from these sources, in this order:
 3. Categories and tags with lift above 1.1 and medium or high confidence.
 4. `refresh_candidates`: write a new companion piece that links to the old post. Only update the
    old post itself if the user asked for refreshes.
-5. A topic the user gave you. The user's topic always wins; use the report to shape the angle.
+5. The subject map (`get_playbook` part `subjects`): areas the site covers least (few posts in their
+   categories), so that over time we cover every field: technology, science, maths, history, how
+   companies started, people who made history, entertainment, viral stories, sports and more.
+6. A topic the user gave you. The user's topic always wins; use the report to shape the angle.
 
 Score each candidate out of 100:
 
@@ -49,12 +71,17 @@ question in the last 90 days, pick another topic or a clearly different angle.
 current top results do not."* If you cannot fill the blank with something true and specific,
 pick another topic.
 
+**Choose the article type** (`get_playbook` part `article_types`) and follow its rules: `history`
+(how a company, invention or event began and unfolded), `biography` (how someone did something
+historic), `explainer`, `news`, `fact_check` (viral stories), `how_to`, `list`, `comparison` or
+`guide`. Note the subject key from the subject map. `check_article` checks the type's rules.
+
 Decide whether the piece is mainly **searchable** (answers a question people type) or
 **shareable** (a story or surprise people pass on). Over a week, aim for roughly 60% searchable,
 30% shareable and 10% experiments.
 
 **Choose the skills for this article.** List what this article needs (for example recent opinions,
-deep research, scientific data, a generated image), then follow `fantasyarticles://playbook/skills`.
+deep research, scientific data, a generated image), then follow the skills rules (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`).
 Use installed skills that match. Offer missing ones from its table, or search with find-skills when
 nothing fits. Install nothing without the user's yes.
 
@@ -67,6 +94,9 @@ nothing fits. Install nothing without the user's yes.
   statistics are more likely to be quoted by AI search engines.
 - **Never invent** a fact, number, quote, study, expert, date or link. Open every link you will
   cite. If you cannot confirm something, leave it out or say it is unconfirmed.
+- For every source, keep its URL and **one sentence copied exactly from the page** that supports
+  what you write. `check_article` opens the page and looks for that sentence. Pages that only show
+  their text with JavaScript can't be checked: use another source for that fact.
 - Use the research skills you chose in step 2. Otherwise use your own web search.
 
 ## 4. Title, slug and SEO fields
@@ -83,8 +113,15 @@ nothing fits. Install nothing without the user's yes.
 
 ## 5. Write the article
 
-Allowed HTML: `h2`, `h3`, `p`, `ul`/`ol`, `a`, `img`, `blockquote`, `table`, YouTube and Vimeo
-iframes. Scripts and styles are removed.
+**`content` is the article body only, as an HTML fragment**: it goes inside the site's own page,
+which already has its header, menu, footer and the title.
+
+- Use only: `h2`, `h3`, `p`, `ul`/`ol`/`li`, `a`, `img`, `blockquote`, `table`, `strong`, `em`,
+  YouTube and Vimeo iframes.
+- Never write a whole page: no `<!DOCTYPE>`, `<html>`, `<head>`, `<title>`, `<meta>`, `<body>`,
+  `<header>`, `<nav>`, `<footer>`, `<main>`, `<article>`, `<style>`, `<script>` or inline `style=`.
+- No `<h1>`: the `title` field is the h1. Start the content with the hook paragraph, then `h2` sections.
+- Start with `<p>` and end with the last section (the Sources list); nothing before or after it.
 
 - **Hook (first 2 to 3 sentences):** a surprising fact, a short story, a sharp question or a
   contrarian claim that the article backs up.
@@ -138,21 +175,41 @@ citations or conclusions while editing. If the humanizer skill is installed, run
 
 The report's `has_image` line usually shows that posts with images do better.
 
-- Use `upload_image` with a public image URL you are allowed to use: your own, public domain,
-  CC0, or a licence that allows reuse. If the imagegen skill is installed, a generated image is
-  fine too.
-- Always set `alt` text that describes the image.
-- No misleading images. Don't use copyrighted images without permission.
+Every article needs a featured image, and only images we may legally use:
+
+1. Call `find_images` with 2–4 concrete words for what the image should show (`"octopus reef"`,
+   not a sentence). Try 2 or 3 searches if the first results don't fit.
+2. It only returns images whose licence allows use on a site that earns money: CC0, public domain,
+   CC BY and CC BY-SA. Never non-commercial (NC) or no-derivatives (ND) images, and never an image
+   copied from a news site, Google Images or social media.
+3. Pick the image that truly shows the subject (check its title and source page). No misleading or
+   unrelated images.
+4. Call `upload_image` with its `image_ref` and `alt` text that describes what the image shows.
+   The credit (title, creator, licence) is added to the post automatically.
+5. Apps on the user's computer may instead use the user's own photo, or an image made with the
+   imagegen skill: `upload_image` with `file_path` and `credit` (for example "Photo by the author"
+   or "AI-generated image"). Never claim a web image is your own.
 
 ## 9. Save the post
 
-1. `list_categories`: choose the best-fitting category. `list_tags`: reuse 3 to 6 existing tags,
-   preferring tags with good lift in the report.
-2. Call `create_post` with title, content, summary, category_id, tags, image_id, meta_title,
-   meta_description, meta_keywords and slug.
-3. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.
+1. **Choosing the category.** Call `list_categories` and choose the category that fits best
+   (subcategories first). If **none fits**:
+   - create one with `create_category`, as a subcategory (`parent_id`) of the closest existing
+     category, named as the subject map suggests: short, Title Case, 1 to 3 words, not a near-copy
+     of an existing name (the site refuses exact duplicates);
+   - only for an area we will keep writing about, never for a one-off topic;
+   - tell the user you created it, so they can rename or move it in Admin;
+   - if the key may not create categories (`forbidden`), use the closest existing category and tell
+     the user which category you would add.
+
+   `list_tags`: reuse 3 to 6 existing tags, preferring tags with good lift in the report.
+2. Call `check_article` with the final title, article_type, subject, content, image_id, sources
+   (url + exact quote) and skills_used. Fix every error it lists and check again until it passes.
+3. Call `create_post` with the same title and content, summary, category_id, tags, image_id,
+   meta_title, meta_description, meta_keywords, slug and the `verification_id`.
+4. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.
    Tell the user the post id, the title and that it is ready for review.
-4. If the result starts with **NOT POSTED**, do not retry. Tell the user it was not posted, give
+5. If the result starts with **NOT POSTED**, do not retry. Tell the user it was not posted, give
    them the CSV path, and ask them to upload it in **Admin → Bulk Post Upload** or paste the
    article into **Admin → Add Post**.
 
@@ -162,9 +219,11 @@ The report's `has_image` line usually shows that posts with images do better.
 - [ ] Every number and claim has a source, and you opened every link.
 - [ ] The title delivers exactly what it promises.
 - [ ] Direct answer in the first 100 words, question-style `h2`s, FAQ, Sources.
+- [ ] `content` is a fragment: it starts with `<p>`, has no `<html>`, `<head>`, `<body>`, `<header>`, `<footer>` or `<h1>`.
 - [ ] 2 to 4 internal links to our posts.
 - [ ] The human-sounding edit is done.
-- [ ] Featured image you may use, with alt text.
+- [ ] Featured image from `find_images` (or the user's own / generated image), with alt text.
+- [ ] `check_article` passed for exactly this content (you have its `verification_id`).
 - [ ] Summary, meta title, meta description, slug, category and tags are set.
 - [ ] Not a repeat of a post from the last 90 days.
 

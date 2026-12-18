@@ -54,7 +54,7 @@ test('server_reads_address_from_site_env', () => {
   // No SITE_URL anywhere: the server must still find the address and only complain about the missing key.
   const server = fileURLToPath(new URL('../../src/server.mjs', import.meta.url));
   const f = envFile('srv.env', 'app.baseURL = https://from-site-env.example/\n');
-  const r = spawnSync(process.execPath, [server], { encoding: 'utf8', env: { PATH: process.env.PATH, SITE_ENV_FILE: f }, timeout: 10000 });
+  const r = spawnSync(process.execPath, [server], { encoding: 'utf8', env: { PATH: process.env.PATH, SITE_ENV_FILE: f, MCP_ENV_FILE: '/nonexistent/fa-mcp.env' }, timeout: 10000 });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /AI_API_TOKEN/);
   assert.doesNotMatch(r.stderr, /SITE_URL|app\.baseURL/);

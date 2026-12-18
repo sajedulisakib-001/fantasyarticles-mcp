@@ -56,15 +56,19 @@ If no skill fits, write the article with the playbook alone and say so.
 From the agenticskills.io directory. Open the GitHub repository and read the skill's SKILL.md before
 installing: repositories change.
 
+`npx skills add` installs a skill for the AI apps it finds on this computer (Claude Code, Codex,
+Cursor, Gemini CLI, Antigravity, VS Code and others); use its `-a` option to pick one. Apps without
+skill support (for example ChatGPT) can't install skills: follow the playbook without them.
+
 | Skill | Source and licence | Install |
 |---|---|---|
 | find-skills | vercel-labs/skills, MIT | `npx skills add vercel-labs/skills@find-skills` |
-| humanizer | blader/humanizer, MIT | `/plugin marketplace add blader/humanizer` then `/plugin install humanizer@humanizer` |
+| humanizer | blader/humanizer, MIT | `npx skills add blader/humanizer` (Claude Code also: `/plugin marketplace add blader/humanizer` then `/plugin install humanizer@humanizer`) |
 | content-strategy | coreyhaines31/marketingskills, MIT | `npx skills add coreyhaines31/marketingskills@content-strategy` |
 | copywriting | coreyhaines31/marketingskills, MIT | `npx skills add coreyhaines31/marketingskills@copywriting` |
 | marketing-psychology | coreyhaines31/marketingskills, MIT | `npx skills add coreyhaines31/marketingskills@marketing-psychology` |
 | social-content | coreyhaines31/marketingskills, MIT | `npx skills add coreyhaines31/marketingskills@social-content` |
-| last30days | mvanhorn/last30days-skill, MIT | `/plugin marketplace add mvanhorn/last30days-skill` then `/plugin install last30days@last30days-skill` |
+| last30days | mvanhorn/last30days-skill, MIT | `npx skills add mvanhorn/last30days-skill` (Claude Code also: `/plugin marketplace add mvanhorn/last30days-skill` then `/plugin install last30days@last30days-skill`) |
 | deep-research | sanjay3290/ai-skills, Apache-2.0 | `npx skills add sanjay3290/ai-skills@deep-research` |
 | claude-scientific-skills | K-Dense-AI/claude-scientific-skills, MIT | `npx skills add K-Dense-AI/claude-scientific-skills` (whole bundle: prefer installing only the sub-skills needed) |
 | ai-research-skills | zechenzhangAGI/AI-research-SKILLs, MIT | `npx skills add zechenzhangAGI/AI-research-SKILLs` |
@@ -75,7 +79,7 @@ installing: repositories change.
 | geo-seo-claude | zubair-trabzada/geo-seo-claude, MIT | `npx skills add zubair-trabzada/geo-seo-claude` |
 | internal-comms | anthropics/skills, Apache-2.0 | `npx skills add anthropics/skills@internal-comms` |
 | content-research-writer | ComposioHQ/awesome-claude-skills, no licence listed | `npx skills add ComposioHQ/awesome-claude-skills@content-research-writer` (only if the user chooses to) |
-| context-mode | mksglu/context-mode, Elastic License 2.0 | `claude plugin marketplace add mksglu/context-mode` then `claude plugin install context-mode@context-mode` |
+| context-mode | mksglu/context-mode, Elastic License 2.0 | Follow its README for your AI app (it has setups for several apps). Claude Code: `claude plugin marketplace add mksglu/context-mode` then `claude plugin install context-mode@context-mode` |
 
 ## Safety check for any skill (including ones find-skills finds)
 

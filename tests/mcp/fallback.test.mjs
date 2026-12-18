@@ -14,6 +14,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
 import { CSV_COLUMNS, toCsv } from '../../src/manual.mjs';
+import { verified } from '../helpers/verified.mjs';
 
 const SITE_DIR = fileURLToPath(new URL('../../../web', import.meta.url));
 const TOKEN = 'test-token-0123456789abcdef0123456789';
@@ -82,18 +83,18 @@ function savedFile(result) {
 const article = {
   title: 'Seven sea monsters, ranked',
   content: '<h2>One</h2><p>Krakens say "hi".</p>',
-  summary: 'A ranking',
+  summary: 'A ranking of the seven most famous sea monsters from old myths.',
   category_id: 4,
-  tags: ['sea', 'myths'],
+  tags: ['sea', 'myths', 'monsters'],
   meta_title: 'Sea monsters',
-  meta_description: 'Ranked',
+  meta_description: 'Seven sea monsters from old myths, ranked, with where each legend began.',
   meta_keywords: 'sea, monsters',
   slug: 'sea-monsters-ranked',
 };
 
 test('create_post_unreachable_saves_csv_and_says_post_manually', async () => {
   const before = csvFiles().length;
-  const r = await offline.callTool({ name: 'create_post', arguments: article });
+  const r = await offline.callTool({ name: 'create_post', arguments: verified(article) });
   assert.equal(r.isError, true);
   assert.match(text(r), /NOT POSTED/);
   assert.match(text(r), /Bulk Post Upload/);
@@ -103,9 +104,9 @@ test('create_post_unreachable_saves_csv_and_says_post_manually', async () => {
   const [row] = readWithImporter(savedFile(r));
   assert.equal(row.title, article.title);
   assert.equal(row.content, article.content);
-  assert.equal(row.summary, 'A ranking');
+  assert.equal(row.summary, article.summary);
   assert.equal(row.category_id, '4');
-  assert.equal(row.tags, 'sea,myths');
+  assert.equal(row.tags, 'sea,myths,monsters');
   assert.equal(row.slug, 'sea-monsters-ranked');
   assert.equal(row.meta_keywords, 'sea, monsters');
   assert.equal(row.post_format, 'article');
@@ -115,7 +116,7 @@ test('create_post_unreachable_saves_csv_and_says_post_manually', async () => {
 test('create_post_blocked_page_saves_csv', async () => {
   // e.g. the host answers with an HTML page (bot check, maintenance, login wall)
   reply = { status: 200, type: 'text/html', body: '<html><body>Checking your browser…</body></html>' };
-  const r = await mcp.callTool({ name: 'create_post', arguments: article });
+  const r = await mcp.callTool({ name: 'create_post', arguments: verified(article) });
   assert.equal(r.isError, true);
   assert.match(text(r), /NOT POSTED/);
   assert.equal(readWithImporter(savedFile(r))[0].title, article.title);
@@ -124,7 +125,7 @@ test('create_post_blocked_page_saves_csv', async () => {
 test('create_post_server_error_and_auth_errors_save_csv', async () => {
   for (const [status, code] of [[404, 'disabled'], [403, 'forbidden_ip'], [500, 'server_error'], [403, 'forbidden'], [401, 'unauthorized'], [429, 'rate_limited']]) {
     reply = { status, body: JSON.stringify({ ok: false, error: { code, message: 'nope' } }) };
-    const r = await mcp.callTool({ name: 'create_post', arguments: article });
+    const r = await mcp.callTool({ name: 'create_post', arguments: verified(article) });
     assert.equal(r.isError, true, code);
     assert.match(text(r), /NOT POSTED/, code);
     assert.match(text(r), new RegExp(code), code);
@@ -134,7 +135,7 @@ test('create_post_server_error_and_auth_errors_save_csv', async () => {
 test('create_post_validation_error_does_not_save_csv', async () => {
   const before = csvFiles().length;
   reply = { status: 422, body: JSON.stringify({ ok: false, error: { code: 'validation_failed', message: 'Bad category' } }) };
-  const r = await mcp.callTool({ name: 'create_post', arguments: article });
+  const r = await mcp.callTool({ name: 'create_post', arguments: verified(article) });
   assert.equal(r.isError, true);
   assert.match(text(r), /^validation_failed: Bad category/);
   assert.doesNotMatch(text(r), /NOT POSTED/);
@@ -142,7 +143,7 @@ test('create_post_validation_error_does_not_save_csv', async () => {
 });
 
 test('create_post_fallback_warns_about_image', async () => {
-  const r = await offline.callTool({ name: 'create_post', arguments: { ...article, image_id: 9 } });
+  const r = await offline.callTool({ name: 'create_post', arguments: verified({ ...article, image_id: 9 }) });
   assert.match(text(r), /image/i);
   assert.equal(readWithImporter(savedFile(r))[0].image_url, '');
 });
@@ -151,11 +152,11 @@ test('csv_round_trips_tricky_text_through_the_importer', async () => {
   const tricky = {
     title: 'Quotes "and" commas, ok',
     content: '<p>Line one\nLine two, with "quotes", a back\\slash, \\"escaped\\" and ending with a backslash\\</p>',
-    summary: 'Ends with a backslash \\',
+    summary: 'A summary with "quotes", commas, and it ends with a backslash \\',
     category_id: 2,
-    tags: ['a,b'],
+    tags: ['a,b', 'c', 'd'],
   };
-  const r = await offline.callTool({ name: 'create_post', arguments: tricky });
+  const r = await offline.callTool({ name: 'create_post', arguments: verified(tricky) });
   const [row] = readWithImporter(savedFile(r));
   assert.equal(row.title, tricky.title);
   assert.equal(row.content, tricky.content);
@@ -180,7 +181,8 @@ test('update_post_unreachable_says_edit_manually', async () => {
 });
 
 test('upload_image_unreachable_says_add_by_hand', async () => {
-  const r = await offline.callTool({ name: 'upload_image', arguments: { url: 'https://example.com/a.jpg' } });
+  const file = fileURLToPath(new URL('../fixtures/sample.jpg', import.meta.url));
+  const r = await offline.callTool({ name: 'upload_image', arguments: { file_path: file, alt: 'Blue square', credit: 'Photo by the author' } });
   assert.equal(r.isError, true);
   assert.match(text(r), /add the image by hand/i);
 });

@@ -11,6 +11,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools, TOOL_NAMES } from '../../src/tools.mjs';
+import { verified } from '../helpers/verified.mjs';
 
 const fixture = (name) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
 const TOKEN = 'test-token-0123456789abcdef0123456789';
@@ -58,7 +59,7 @@ test('tools_registered', async () => {
   const { tools } = await mcp.listTools();
   const expected = ['list_posts', 'get_post', 'create_post', 'update_post', 'upload_image', 'list_categories',
     'create_category', 'update_category', 'list_tags', 'create_tag', 'list_recent_comments', 'export_posts_csv',
-    'get_content_insights', 'add_insight_note', 'check_connection'];
+    'get_content_insights', 'add_insight_note', 'check_connection', 'find_images', 'check_article'];
   assert.deepEqual(tools.map((t) => t.name).sort(), [...expected].sort());
   assert.deepEqual([...TOOL_NAMES].sort(), [...expected].sort());
   const create = tools.find((t) => t.name === 'create_post');
@@ -81,11 +82,26 @@ test('list_posts_query', async () => {
   assert.equal(url.searchParams.get('page'), '2');
 });
 
+test('create_post_sends_article_not_whole_page', async () => {
+  nextResponse = { status: 201, json: { ok: true, data: { id: 6, status: 'draft' } } };
+  const page = '<!DOCTYPE html><html><head><title>P</title></head><body><header><h1>T</h1></header><h2>Intro</h2><p>x</p><footer>f</footer></body></html>';
+  const r = await mcp.callTool({ name: 'create_post', arguments: verified({ title: 'T', content: page, category_id: 3 }) });
+  assert.ok(!r.isError, text(r));
+  assert.equal(requests[0].body.content, '<h2>Intro</h2><p>x</p>');
+});
+
+test('update_post_sends_article_not_whole_page', async () => {
+  nextResponse = { status: 200, json: { ok: true, data: { id: 6 } } };
+  const r = await mcp.callTool({ name: 'update_post', arguments: verified({ id: 6, content: '<html><body><h1>A</h1><p>y</p></body></html>' }) });
+  assert.ok(!r.isError, text(r));
+  assert.equal(requests[0].body.content, '<h2>A</h2><p>y</p>');
+});
+
 test('create_post_maps_body', async () => {
   nextResponse = { status: 201, json: { ok: true, data: { id: 5, status: 'draft' } } };
   const r = await mcp.callTool({
     name: 'create_post',
-    arguments: { title: 'T', content: '<p>x</p>', category_id: 3, tags: ['a'], status: 1, user_id: 9 },
+    arguments: verified({ title: 'T', content: '<p>x</p>', category_id: 3, tags: ['a', 'b', 'c'], status: 1, user_id: 9 }),
   });
   assert.ok(!r.isError, text(r));
   assert.equal(requests[0].method, 'POST');
@@ -117,29 +133,24 @@ test('non_json_response_is_tool_error', async () => {
 });
 
 test('upload_local_rejects_gif', async () => {
-  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('sample.gif') } });
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('sample.gif'), alt: 'An animated test image', credit: 'Test image' } });
   assert.equal(r.isError, true);
   assert.equal(requests.length, 0);
 });
 
 test('upload_local_rejects_fake_jpg', async () => {
-  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('fake.jpg') } });
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('fake.jpg'), alt: 'A fake test image', credit: 'Test image' } });
   assert.equal(r.isError, true);
   assert.equal(requests.length, 0);
 });
 
 test('upload_local_file_multipart', async () => {
   nextResponse = { status: 201, json: { ok: true, data: { id: 11 } } };
-  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('sample.jpg'), alt: 'Blue' } });
+  const r = await mcp.callTool({ name: 'upload_image', arguments: { file_path: fixture('sample.jpg'), alt: 'Blue square', credit: 'Photo by the author' } });
   assert.ok(!r.isError, text(r));
   assert.equal(requests[0].url, '/api/ai/v1/images');
   assert.match(requests[0].headers['content-type'], /^multipart\/form-data/);
   assert.ok(requests[0].raw.includes(Buffer.from('name="alt"')));
-});
-
-test('upload_url_json', async () => {
-  await mcp.callTool({ name: 'upload_image', arguments: { url: 'https://example.com/a.jpg' } });
-  assert.deepEqual(requests[0].body, { url: 'https://example.com/a.jpg' });
 });
 
 test('upload_needs_exactly_one_source', async () => {
@@ -177,7 +188,7 @@ test('export_refuses_overwrite', async () => {
 
 test('missing_env_exits_1', () => {
   const server = fileURLToPath(new URL('../../src/server.mjs', import.meta.url));
-  const env = { PATH: process.env.PATH, SITE_ENV_FILE: join(tmpdir(), 'no-such-site.env') };
+  const env = { PATH: process.env.PATH, SITE_ENV_FILE: join(tmpdir(), 'no-such-site.env'), MCP_ENV_FILE: '/nonexistent/fa-mcp.env' };
   const r = spawnSync(process.execPath, [server], { encoding: 'utf8', env, timeout: 10000 });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /app\.baseURL/);
