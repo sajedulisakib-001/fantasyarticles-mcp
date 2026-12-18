@@ -5,7 +5,7 @@
 // 2. saves them in this folder's private .env (the key is never written into an app's settings),
 // 3. adds this MCP server to the chosen AI app(s), backing up any config file it changes.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, chmodSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, delimiter, isAbsolute } from 'node:path';
 import { homedir, platform } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -58,9 +58,23 @@ export function upsertEnv(text, values) {
   return `${lines.join('\n').replace(/\n*$/, '')}\n`;
 }
 
-/** The entry an app's config needs: the absolute node binary (desktop apps often lack PATH) and this server. */
+/**
+ * The node to put in app settings: the one found on PATH (a stable path such as /opt/homebrew/bin/node that
+ * survives Node updates), else this exact binary. Always absolute: desktop apps often start without PATH.
+ */
+export function nodeCommand(env = process.env) {
+  const exe = process.platform === 'win32' ? 'node.exe' : 'node';
+  for (const dir of String(env.PATH || '').split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const candidate = join(dir, exe);
+    if (existsSync(candidate)) return candidate;
+  }
+  return process.execPath;
+}
+
+/** The entry an app's config needs: an absolute node command and this server. */
 export function serverEntry(app) {
-  const base = { command: process.execPath, args: [SERVER_PATH] };
+  const base = { command: nodeCommand(), args: [SERVER_PATH] };
   if (app === 'vscode') return { type: 'stdio', ...base };
   if (app === 'cline') return { ...base, disabled: false, autoApprove: [] };
   return base;
@@ -124,19 +138,19 @@ function writeJsonConfig(path, app) {
   writeFileSync(path, after);
 }
 
-const codexToml = () => `\n[mcp_servers.${SERVER_NAME}]\ncommand = ${JSON.stringify(process.execPath)}\nargs = [${JSON.stringify(SERVER_PATH)}]\n`;
+const codexToml = () => `\n[mcp_servers.${SERVER_NAME}]\ncommand = ${JSON.stringify(nodeCommand())}\nargs = [${JSON.stringify(SERVER_PATH)}]\n`;
 
 /** Adds the server to one app. Returns a list of plain-language lines for the report. */
 export function registerApp(app, opts = {}) {
   const lines = [];
   if (app === 'claude-code') {
-    const r = spawnSync('claude', ['mcp', 'add', '--scope', 'user', SERVER_NAME, '--', process.execPath, SERVER_PATH], { encoding: 'utf8' });
+    const r = spawnSync('claude', ['mcp', 'add', '--scope', 'user', SERVER_NAME, '--', nodeCommand(), SERVER_PATH], { encoding: 'utf8' });
     if (r.status === 0) lines.push('Claude Code: added (user scope). Run `claude mcp list` to see it.');
-    else lines.push(`Claude Code: run this yourself: claude mcp add --scope user ${SERVER_NAME} -- "${process.execPath}" "${SERVER_PATH}"`);
+    else lines.push(`Claude Code: run this yourself: claude mcp add --scope user ${SERVER_NAME} -- "${nodeCommand()}" "${SERVER_PATH}"`);
     return lines;
   }
   if (app === 'codex') {
-    const r = spawnSync('codex', ['mcp', 'add', SERVER_NAME, '--', process.execPath, SERVER_PATH], { encoding: 'utf8' });
+    const r = spawnSync('codex', ['mcp', 'add', SERVER_NAME, '--', nodeCommand(), SERVER_PATH], { encoding: 'utf8' });
     if (r.status === 0) return ['Codex: added. Run `codex mcp list` to see it.'];
     const file = join(opts.home || homedir(), '.codex', 'config.toml');
     const text = existsSync(file) ? readFileSync(file, 'utf8') : '';

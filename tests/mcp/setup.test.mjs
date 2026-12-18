@@ -55,12 +55,13 @@ test('upsert_env_keeps_other_lines', () => {
   assert.equal(t, '# comment\nSITE_URL=https://a.example\nMANUAL_POST_DIR=/x\nAI_API_TOKEN=k\n');
 });
 
-test('merge_json_keeps_other_servers', () => {
+test('merge_json_keeps_other_servers', async () => {
   const merged = JSON.parse(mergeJsonConfig('{"mcpServers":{"other":{"command":"x"}},"theme":"dark"}', 'cline'));
   assert.deepEqual(merged.mcpServers.other, { command: 'x' });
   assert.equal(merged.theme, 'dark');
   assert.deepEqual(merged.mcpServers.fantasyarticles.args, [SERVER_PATH]);
-  assert.equal(merged.mcpServers.fantasyarticles.command, process.execPath);
+  const { nodeCommand } = await import('../../src/setup.mjs');
+  assert.equal(merged.mcpServers.fantasyarticles.command, nodeCommand());
   assert.equal(merged.mcpServers.fantasyarticles.disabled, false);
   const vs = JSON.parse(mergeJsonConfig('', 'vscode'));
   assert.equal(vs.servers.fantasyarticles.type, 'stdio');
@@ -129,4 +130,12 @@ test('setup_without_flags_in_a_script_explains_what_is_missing', async () => {
   const r = await run([], { HOME: mkdtempSync(join(tmpdir(), 'fa-home-')), MCP_ENV_FILE: join(tmpdir(), 'fa-none', '.env') });
   assert.equal(r.status, 2);
   assert.match(r.out, /--site/);
+});
+
+test('node_command_prefers_the_stable_path_on_PATH', async () => {
+  const { nodeCommand } = await import('../../src/setup.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'fa-bin-'));
+  writeFileSync(join(dir, process.platform === 'win32' ? 'node.exe' : 'node'), '');
+  assert.equal(nodeCommand({ PATH: `${dir}${process.platform === 'win32' ? ';' : ':'}/usr/bin` }), join(dir, process.platform === 'win32' ? 'node.exe' : 'node'));
+  assert.equal(nodeCommand({ PATH: join(tmpdir(), 'fa-no-such-dir') }), process.execPath);
 });
