@@ -16,6 +16,8 @@ const credits = new Map();
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const cap = (map, max) => { while (map.size > max) map.delete(map.keys().next().value); };
+/** Photo titles often end in hashtags ("#SCUBA #underwater"): they don't belong in a credit. */
+const cleanTitle = (t) => String(t || '').replace(/(^|\s)#[\p{L}\p{N}_]+/gu, ' ').replace(/\s+/g, ' ').trim();
 
 function licenceLabel(r) {
   const base = LICENCES[r.license];
@@ -24,7 +26,7 @@ function licenceLabel(r) {
 
 /** A credit for a web image: plain text (for the image caption) and HTML (for the line under the article). */
 function webCredit(r, label) {
-  const title = (r.title || 'Image').trim();
+  const title = cleanTitle(r.title) || 'Image';
   const creator = (r.creator || '').trim();
   const text = `"${title}"${creator ? ` by ${creator}` : ''}, ${label}`;
   const html = `<p>Featured image: <a href="${esc(r.foreign_landing_url)}">${esc(title)}</a>${creator ? ` by ${esc(creator)}` : ''}, `
@@ -61,7 +63,7 @@ export async function searchImages(query, { fetchImpl = fetch, page = 1 } = {}) 
     refs.set(imageRef, { url: r.url, credit, expires: Date.now() + REF_TTL });
     out.push({
       image_ref: imageRef,
-      title: r.title || '',
+      title: cleanTitle(r.title),
       creator: r.creator || '',
       license: label,
       license_url: r.license_url,

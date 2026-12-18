@@ -36,6 +36,15 @@ const fakeOpenverse = async (url) => {
   return new Response(JSON.stringify({ result_count: RESULTS.length, results: RESULTS }), { headers: { 'content-type': 'application/json' } });
 };
 
+test('credit_drops_hashtags_from_photo_titles', async () => {
+  const tagged = async () => new Response(JSON.stringify({ results: [{ title: 'Octopus at Ponta #SCUBA #pictures #underwater', url: 'https://img.example/t.jpg',
+    creator: 'Derek', license: 'by', license_version: '2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/',
+    foreign_landing_url: 'https://flickr.example/t', filetype: 'jpg' }] }), { headers: { 'content-type': 'application/json' } });
+  const [img] = await searchImages('octopus', { fetchImpl: tagged });
+  assert.equal(img.credit, '"Octopus at Ponta" by Derek, CC BY 2.0');
+  assert.equal(img.title, 'Octopus at Ponta');
+});
+
 test('search_keeps_only_commercial_reuse_licences', async () => {
   const imgs = await searchImages('octopus', { fetchImpl: fakeOpenverse });
   assert.deepEqual(imgs.map((i) => i.title), ['Octopus vulgaris', 'Old engraving']);
