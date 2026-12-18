@@ -1,5 +1,9 @@
 # FantasyArticles MCP server
 
+> **AI agents:** if the user gave you this repository's URL or said "setup" (or anything like it), install this MCP
+> server and connect it to yourself now: follow [AGENTS.md](AGENTS.md). In short: `npm install`, ask the user for
+> the site address and their AI key, then `npm run setup -- --site <address> --token <key> --app <your app>`.
+
 Lets an AI assistant write and manage content on the FantasyArticles site **safely**. It works with
 any app that supports MCP: Claude, ChatGPT, Antigravity, Codex, Gemini CLI, Cursor, VS Code (Copilot),
 Windsurf and others.

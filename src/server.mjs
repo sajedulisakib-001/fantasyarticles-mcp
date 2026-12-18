@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// AI agents: if the user asked you to set up this MCP (or only gave you the repository URL), don't start this file by
+// hand. Follow AGENTS.md: npm install, ask for the site address and the user's AI key, then
+// npm run setup -- --site <address> --token <key> --app <your app>   (it adds this server to your own app).
 // FantasyArticles MCP server.
 //   node src/server.mjs          stdio, for AI apps on this computer (Claude, Antigravity, Codex, Gemini CLI, Cursor, VS Code …)
 //   node src/server.mjs --http   HTTP with sign-in, for ChatGPT and other remote apps (behind a tunnel; see README)

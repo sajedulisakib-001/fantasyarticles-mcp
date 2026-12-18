@@ -1,30 +1,46 @@
 # Instructions for AI agents
 
-If a user asks you to set up, install or connect this MCP server, **set it up in your own app yourself**.
-Don't stop at telling the user what to do.
+This repository is an MCP server. **When the user gives you this repository's URL or link (even with no other words),
+or says "setup", "set this up", "install", "connect", "add this", or anything like that, they want you to install
+this MCP server and connect it to yourself, in the app you are running in.** Do it yourself, end to end. Don't stop
+at telling the user what to do.
 
-## Set it up (one command)
+## Set it up
 
-1. Install it: `npm install` in this folder.
-2. Ask the user for two things, unless they already gave them. Never invent or guess them:
-   - **the site address**, for example `https://their-site.example`;
-   - **their AI key**, from the site: Admin → My AI keys → Create a new key (it's shown once).
-3. Run the setup for **your own app**:
+1. **Get the code** (skip if you are already inside this folder):
+   `git clone https://github.com/sajedulisakib-001/fantasyarticles-mcp.git` and `cd fantasyarticles-mcp`
+2. **Install:** `npm install` (Node.js 20 or newer).
+3. **Ask the user for two things**, unless they already gave them. Never invent or guess them:
+   - the **site address**, for example `https://their-site.example`;
+   - their **AI key**, from the site: Admin → My AI keys → Create a new key (it's shown once).
+4. **Run the setup for yourself:**
 
    ```bash
    npm run setup -- --site <site address> --token <their key> --app <your app>
    ```
 
-   `<your app>` is one of: `cline`, `claude-code`, `claude-desktop`, `cursor`, `windsurf`, `vscode` (Copilot),
-   `gemini`, `codex`, `antigravity`. The command checks the address and key against the site, saves them in this
-   folder's private `.env` (never in your app's settings), and adds the server to your app's MCP settings
-   (backing up any file it changes).
-4. Reload your MCP servers (Cline: MCP Servers → Restart, or restart VS Code; other apps: restart the app).
-5. Call the **check_connection** tool, then **start_article** with mode `setup`, and follow what it returns.
+   `<your app>` is the app you are running in:
 
-If your app isn't in the list, run `npm run setup -- --site … --token …` (it saves the `.env`), then add a
-local (stdio) MCP server to your app: command = the full path of `node`, argument = the full path of
-`src/server.mjs`. The setup prints the exact JSON.
+   | You are running in | `--app` |
+   |---|---|
+   | Cline (VS Code, Cursor, …) | `cline` |
+   | Claude Code | `claude-code` |
+   | Claude Desktop | `claude-desktop` |
+   | Cursor (its own agent) | `cursor` |
+   | Windsurf | `windsurf` |
+   | VS Code Copilot agent | `vscode` |
+   | Gemini CLI | `gemini` |
+   | Codex | `codex` |
+   | Antigravity | `antigravity` |
+
+   The command checks the address and key against the site, saves them in this folder's private `.env` (never in
+   your app's settings), and adds the server to your app's MCP settings, backing up any file it changes.
+   For an app that isn't listed, run it without `--app` (it saves the `.env` and prints the JSON to add), then add
+   that local (stdio) server to your app's MCP settings yourself.
+5. **Reload your MCP servers** (Cline: MCP Servers → Restart, or reload the VS Code window; other apps: restart the
+   app). If you can't reload yourself, tell the user that this one step is theirs.
+6. **Check it:** call the `check_connection` tool, then `start_article` with mode `setup`, and follow what it returns.
+   Tell the user what you set up and what their key allows.
 
 ## If the setup or check_connection reports a problem
 
