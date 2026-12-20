@@ -43,10 +43,12 @@ function checklist(firstStep) {
       + '(your app\'s question tool with the two options Yes and No; otherwise a message ending in "Yes / No"), and wait for '
       + 'the answer before doing anything else:\n'
       + `   "${REQUIRED_SKILLS_QUESTION}"\n`
-      + '   Yes: install every missing one (project scope; the commands are in get_playbook part "skills"), confirm each now '
-      + 'appears in your skills list, then go on. No: stop and write no article; tell the user articles need these skills and '
-      + 'they can say Yes any time. If an install fails, show the error and the command, and stop. An app that cannot install '
-      + 'skills cannot write articles.',
+      + '   Yes: set them up yourself as get_playbook part "skills", section "Installing the required skills", describes: check '
+      + 'node, npx and git first; ask with a warning before changing anything outside this project; install one skill at a time '
+      + 'and check each is really there. If your app blocks a command or something is missing, don\'t work around it: tell the '
+      + 'user exactly what to do, wait until they say it\'s done, then check again and go on. No: stop and write no article; '
+      + 'tell the user articles need these skills and they can say Yes any time. Never write the article without the four '
+      + 'skills. An app that cannot install skills cannot write articles.',
     `1. TOPIC: ${firstStep} Use the subject map (get_playbook part "subjects") to cover every field over time, `
       + 'then choose the article type and read its rules (get_playbook part "article_types"): history and origin stories, '
       + 'biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides.',

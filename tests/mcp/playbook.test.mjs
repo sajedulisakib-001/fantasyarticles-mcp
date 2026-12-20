@@ -446,3 +446,27 @@ test('check_connection_reports_the_mcp_version_and_update_command', async () => 
   assert.equal(d.mcp.version, VERSION);
   assert.match(d.mcp.update_check, /pull --ff-only/);
 });
+
+// ---- Setting up the required skills: the agent does it, asks before system changes, hands over what it can't do ----
+test('skills_rules_explain_how_to_install_and_hand_over', () => {
+  const t = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  const s = t.slice(t.indexOf('## Installing the required skills'));
+  assert.ok(t.includes('## Installing the required skills'));
+  for (const w of ['node -v', 'git --version', 'one skill at a time', 'exit code', 'EBADENGINE', 'nvm', 'warning',
+    'run it themselves', 'check again', 'new shell']) {
+    assert.ok(s.includes(w), w);
+  }
+  assert.match(s, /sandbox/);                         // never switch protections off to get past a block
+  assert.match(s, /without the four skills/);         // no "manual humanizer" instead of the skills
+});
+
+test('step_0_hands_over_instead_of_giving_up', async () => {
+  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
+  const step0 = t.slice(t.indexOf('0. REQUIRED SKILLS'), t.indexOf('1. TOPIC'));
+  assert.match(step0, /Installing the required skills/);
+  assert.match(step0, /exactly what to do/);
+  assert.match(step0, /check again/);
+  assert.match(step0, /Never write the article without/);
+  const setup = readFileSync(join(PLAYBOOK_DIR, 'setup.md'), 'utf8');
+  assert.match(setup, /Installing the required skills/);
+});

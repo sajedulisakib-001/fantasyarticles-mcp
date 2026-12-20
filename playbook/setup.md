@@ -51,12 +51,14 @@ They are free, need no API keys, and have MIT licences. Without them no article 
 
    > FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
 
-4. **Install nothing without the user's clear yes.** **Yes: install every missing one** with the exact command from the skills table (`npx skills add …`,
-   project scope; add `-g` only if the user wants it for every project). **No:** install nothing, and tell
-   the user that no article will be written until they say Yes.
+4. **Install nothing without the user's clear yes.** **Yes:** set them up yourself, as the skills rules'
+   section "Installing the required skills" describes: check node, npx and git first, ask with a warning
+   before changing anything outside this project, install one skill at a time (project scope; `-g` only if
+   the user wants it for every project), and hand over to the user what your app blocks or can't do.
+   **No:** install nothing, and tell the user that no article will be written until they say Yes.
 5. **Confirm each install worked:** the skill now appears in your skills list (or `npx skills list`),
-   and you can open its SKILL.md. If an install failed, show the user the error and the command to
-   run themselves. Never say a skill is installed until you have confirmed it.
+   or its folder has a SKILL.md. Never say a skill is installed until you have confirmed it, and when the
+   user has done a step for you, check again before you carry on.
 6. **Remember** which skills are installed (step 4 below), so every article uses them.
 
 Optional skills from the table are offered only when an article needs them (start_article's SKILLS

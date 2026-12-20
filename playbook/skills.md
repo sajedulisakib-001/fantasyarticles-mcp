@@ -14,13 +14,48 @@ message ending in "Yes / No"), and wait for the answer before doing anything els
 
 > FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
 
-- **Yes:** install every missing one (project scope, the commands below), confirm each now appears in your
-  skills list, then start the article.
+- **Yes:** set them up yourself, as "Installing the required skills" below describes, then start the article.
 - **No:** stop. Write no article. Tell the user that articles need these skills and they can say Yes any time.
-- **An install fails:** show the user the error and the command to run themselves, and stop.
 
 `check_article` refuses an article unless all four are listed in `required_skills_installed` and the
 humanizer was run on the final draft (listed in `skills_used`).
+
+## Installing the required skills
+
+Do the whole setup yourself. Ask before anything that changes the computer outside this project, and hand
+over to the user only what you can't do. Never write the article without the four skills: no "manual
+humanizer" or "the skills' logic by hand" instead.
+
+1. **Check what's needed first.** Run `node -v`, `npx -v` and `git --version`. The `skills` installer needs a
+   recent Node (22.20 or newer when this was written; an npm `EBADENGINE` warning names the exact version it
+   wants). If the check finds nothing missing, go to step 3.
+2. **Fix what's missing, with a warning and a yes.** Tell the user what is missing and what you will change
+   on their computer, with a warning, and ask Yes/No before you do it. For an old Node:
+   - **macOS with Homebrew:** `brew install node`. Warning: updates Node for the whole computer.
+   - **Otherwise:** install nvm (Node Version Manager) with the official command from github.com/nvm-sh/nvm,
+     then `nvm install 22`. Warning: downloads and runs nvm's install script, adds lines to the shell startup
+     file (`~/.bashrc` or `~/.zshrc`), and installs a second Node next to the current one.
+   - On Windows: install the current Node LTS from nodejs.org (the user runs the installer).
+   Each of your commands may run in a new shell that doesn't know about nvm yet: start each one with
+   `. ~/.nvm/nvm.sh && nvm use 22 && …` until the user restarts the app.
+3. **Tell the user what is about to happen:** which skills, from which GitHub repositories (the table below),
+   where they go (this project's `.agents/skills` folder, linked for your app; nothing for every project unless
+   the user asks), and that the `skills` installer is downloaded from npm and run.
+4. **Install one skill at a time:** one command per skill, never chained with `&&`, so one failure doesn't
+   hide the others.
+5. **Check the result, not the exit code.** A skill is installed when it shows in `npx skills list` or its
+   folder has a `SKILL.md`. The exit code can be non-zero after a good install, and npm warnings (such as
+   `EBADENGINE`) don't mean it failed. If the files are there but your skills list doesn't show the skill
+   yet, the app needs a restart: ask the user.
+6. **If you're blocked, hand over: don't work around it.**
+   - **Your app refuses the command** (permission prompt, auto mode, sandbox): don't retry it in another form,
+     and never turn off the sandbox or other protections. Give the user the exact command and ask them to
+     approve it, or to run it themselves in a terminal in this project's folder, and to tell you when it's done.
+   - **Something else is missing** (Node, git, internet access, permission to write the folder): say what's
+     missing and the exact steps for their system, and ask them to tell you when it's done.
+   - When they say it's done, check again (step 5) and carry on from where you stopped.
+7. **Finish with a short report:** each required skill and where it's installed, and anything the user still
+   has to do (for example restart the app).
 
 ## Choose the optional skills for one article
 
