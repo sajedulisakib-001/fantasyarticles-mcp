@@ -470,3 +470,34 @@ test('step_0_hands_over_instead_of_giving_up', async () => {
   const setup = readFileSync(join(PLAYBOOK_DIR, 'setup.md'), 'utf8');
   assert.match(setup, /Installing the required skills/);
 });
+
+// ---- Rules from a real session that went wrong ----
+test('unchecked_articles_are_never_handed_over', async () => {
+  assert.match(INSTRUCTIONS, /never give the user article text to publish by hand unless check_article passed/i);
+  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
+  const save = t.slice(t.indexOf('8. SAVE'), t.indexOf('9. REPORT'));
+  assert.match(save, /can't be reached/);
+  assert.match(save, /CSV/);
+  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
+  assert.match(aotd, /upload_image`? keeps the image/);
+});
+
+test('a_skill_counts_as_used_only_when_opened_and_followed', async () => {
+  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  assert.match(skills, /only if you opened its SKILL\.md/);
+  assert.match(skills, /say exactly what you did/i);
+  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
+  assert.match(t.slice(t.indexOf('2. SKILLS'), t.indexOf('3. RESEARCH')), /SKILL\.md/);
+});
+
+test('install_rules_cover_failed_installs_node_default_and_security_ratings', () => {
+  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  for (const w of ['Installation failed', 'nvm alias default 22', 'npx skills list', 'Critical', 'gh auth login']) assert.ok(skills.includes(w), w);
+  for (const f of ['skills.md', 'setup.md']) {
+    assert.doesNotMatch(readFileSync(join(PLAYBOOK_DIR, f), 'utf8'), /or its folder has a `?SKILL\.md`?/, f);
+  }
+});
+
+test('update_rule_never_discards_the_users_changes', () => {
+  assert.match(INSTRUCTIONS, /Never use git reset --hard/);
+});

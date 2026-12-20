@@ -56,9 +56,9 @@ They are free, need no API keys, and have MIT licences. Without them no article 
    before changing anything outside this project, install one skill at a time (project scope; `-g` only if
    the user wants it for every project), and hand over to the user what your app blocks or can't do.
    **No:** install nothing, and tell the user that no article will be written until they say Yes.
-5. **Confirm each install worked:** the skill now appears in your skills list (or `npx skills list`),
-   or its folder has a SKILL.md. Never say a skill is installed until you have confirmed it, and when the
-   user has done a step for you, check again before you carry on.
+5. **Confirm each install worked:** the skill now appears in `npx skills list` (a folder alone is not
+   enough: an install that printed "Installation failed" failed). Never say a skill is installed until you
+   have confirmed it, and when the user has done a step for you, check again before you carry on.
 6. **Remember** which skills are installed (step 4 below), so every article uses them.
 
 Optional skills from the table are offered only when an article needs them (start_article's SKILLS

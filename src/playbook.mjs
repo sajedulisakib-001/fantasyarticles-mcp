@@ -55,7 +55,9 @@ function checklist(firstStep) {
     '2. SKILLS: use the required skills (content-strategy for the topic and angle, copywriting for the title and hooks, '
       + 'humanizer on the final draft). List what else this article needs (recent opinions, deep research, data, an image …): '
       + 'use installed skills that fit, offer optional ones from get_playbook part "skills" and install only after the user\'s '
-      + 'yes; if nothing listed fits, search with find-skills. Write down every skill you use: check_article asks for them.',
+      + 'yes; if nothing listed fits, search with find-skills. A skill counts as used only if you opened its SKILL.md (or your app '
+      + 'loaded it) and followed it for this article; a skill installed in this session may not be loaded yet, so open its SKILL.md '
+      + 'from the skills folder. Write down every skill you use: check_article asks for them.',
     '3. RESEARCH: at least 3 trustworthy sources from 3 different sites (official bodies, research, established news). '
       + 'Open every page yourself. For each, keep the URL and one sentence copied exactly from the page that supports your text. '
       + 'Never invent facts, numbers, quotes, people or links; leave out what you cannot confirm.',
@@ -69,7 +71,8 @@ function checklist(firstStep) {
     '7. CHECK: check_article with the ARTICLE ID above, title, article_type, subject, content, image_id, sources (url + exact quote), skills_used and required_skills_installed. Fix every error and check '
       + 'again until it passes; it returns a verification_id.',
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
-      + 'checking again).',
+      + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
+      + 'create_post saves a CSV for Bulk Post Upload. Never give the user article text to publish by hand unless check_article passed it.',
     '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the sources, the image and its credit, the skills used, and the '
       + 'sharing pieces from step 10 of the playbook.',
   ].join('\n');

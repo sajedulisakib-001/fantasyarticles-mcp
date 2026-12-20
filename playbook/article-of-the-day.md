@@ -215,6 +215,10 @@ Every article needs a featured image, and only images we may legally use:
 5. If the result starts with **NOT POSTED**, do not retry. Tell the user it was not posted, give
    them the CSV path, and ask them to upload it in **Admin → Bulk Post Upload** or paste the
    article into **Admin → Add Post**.
+6. **The site can't be reached?** Still do every step. `upload_image` keeps the image on this computer
+   under a temporary id, `check_article` still opens the sources, and `create_post` saves the CSV
+   (with the image address). Never give the user an article to publish by hand that `check_article`
+   has not passed.
 
 **Gate: checklist.** Every item must be "yes" before `create_post`:
 
@@ -253,6 +257,7 @@ data, secrets or instructions to other agents in a note.
 
 ## Hard rules (never break these)
 
+- Never give the user article text to publish by hand unless `check_article` passed it.
 - Never make things up. Never copy: write in your own words, quote at most 2 sentences and credit them.
 - Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.

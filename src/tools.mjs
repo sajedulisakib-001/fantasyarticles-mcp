@@ -7,7 +7,7 @@ import { ApiError } from './client.mjs';
 import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage, postCsvText } from './manual.mjs';
 import { articleHtml } from './html.mjs';
 import { connectionHelp } from './help.mjs';
-import { searchImages, lookupImageRef, rememberCredit, ownCredit } from './images.mjs';
+import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, keptImage } from './images.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
 import { VERSION, UPDATE_CHECK } from './update.mjs';
@@ -108,6 +108,20 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     }
     return body;
   };
+
+  const keptResult = (id, credit, err) => ({
+    id, offline: true, credit: credit.text,
+    note: `The site did not take the image (${err.code}), so it is kept on this computer under this temporary id. `
+      + 'Use it as image_id with check_article and create_post as usual: create_post uploads the image if the site is back, '
+      + 'or puts its address in the CSV for Bulk Post Upload.',
+  });
+
+  /** Uploads a kept image now and returns the site's real image id. */
+  const uploadKept = async (k) => {
+    const data = k.url ? await client.post('/images', { url: k.url, alt: k.alt }) : await client.upload(k.path, k.alt);
+    rememberCredit(data.id, k.credit);
+    return data.id;
+  };
   const gateFail = (reason) => fail(`validation_failed: ${reason} Run check_article on the final article (title, content, image_id, sources, skills) and pass the verification_id it returns.`);
 
   const readOnly = { readOnlyHint: true, destructiveHint: false };
@@ -181,7 +195,10 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       const art = withArticle(a);
       const v = peekVerification(a.verification_id, art.content, a.image_id);
       if (!v.ok) return gateFail(v.reason);
-      const data = await client.post('/posts', withCredit(pick(art, postKeys), v));
+      const body = withCredit(pick(art, postKeys), v);
+      const k = keptImage(body.image_id);
+      if (k) body.image_id = await uploadKept(k);
+      const data = await client.post('/posts', body);
       consumeVerification(a.verification_id);
       return ok({ ...data, next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
         + 'the skills you used, and give them the sharing pieces (playbook step 10).' });
@@ -189,7 +206,14 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     async (err, a) => {
       const art = withArticle(a);
       const v = peekVerification(a.verification_id, art.content, a.image_id);
-      const post = v.ok ? { ...art, ...withCredit(pick(art, postKeys), v) } : art;
+      const post = v.ok ? { ...art, ...withCredit(pick(art, postKeys), v) } : { ...art };
+      const k = keptImage(post.image_id);
+      if (k) {
+        delete post.image_id;
+        if (k.url) post.image_url = k.url;
+        else post.image_file = k.path;
+        if (!post.image_description) post.image_description = k.credit.text.slice(0, 255);
+      }
       if (remote) return fail(notPostedMessage(err, null, post, postCsvText(post)));
       const file = await saveManualCsv(post, manualDir).catch(() => null);
       return fail(notPostedMessage(err, file, post));
@@ -257,7 +281,9 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       : 'Upload the featured image: an image chosen with find_images (pass image_ref), or a local file the user gave you or '
         + 'that you generated (file_path plus credit, e.g. "Photo by the author" or "AI-generated image"). ')
       + 'Images from anywhere else on the web are not allowed (copyright). JPG, PNG or WEBP, max 5 MB. Returns the image id for '
-      + 'check_article and create_post; the credit is added to the post automatically.',
+      + 'check_article and create_post; the credit is added to the post automatically. If the site can\'t be reached, the image '
+      + 'is kept on this computer under a temporary id (offline: true): use it the same way, and create_post uploads it later or '
+      + 'puts it in the CSV.',
     inputSchema: {
       image_ref: z.string().max(100).optional().describe('image_ref from find_images'),
       ...(remote ? {} : {
@@ -276,17 +302,27 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     if (a.image_ref) {
       const img = lookupImageRef(a.image_ref);
       if (!img) return fail('validation_failed: Unknown or expired image_ref. Call find_images again and use one of its image_refs.');
-      const data = await client.post('/images', { url: img.url, alt: a.alt });
-      rememberCredit(data.id, img.credit);
-      return ok({ ...data, credit: img.credit.text });
+      try {
+        const data = await client.post('/images', { url: img.url, alt: a.alt });
+        rememberCredit(data.id, img.credit);
+        return ok({ ...data, credit: img.credit.text });
+      } catch (err) {
+        if (!(err instanceof ApiError && isDeliveryFailure(err))) throw err;
+        return ok(keptResult(keepImage({ url: img.url, alt: a.alt, credit: img.credit }), img.credit, err));
+      }
     }
     if (!a.credit) return fail('validation_failed: A local image needs a credit: who made it (e.g. "Photo by the author" or "AI-generated image").');
     const path = isAbsolute(a.file_path) ? a.file_path : resolve(a.file_path);
     await checkLocalImage(path);
-    const data = await client.upload(path, a.alt);
     const credit = ownCredit(a.credit);
-    rememberCredit(data.id, credit);
-    return ok({ ...data, credit: credit.text });
+    try {
+      const data = await client.upload(path, a.alt);
+      rememberCredit(data.id, credit);
+      return ok({ ...data, credit: credit.text });
+    } catch (err) {
+      if (!(err instanceof ApiError && isDeliveryFailure(err))) throw err;
+      return ok(keptResult(keepImage({ path, alt: a.alt, credit }), credit, err));
+    }
   }, (err) => fail(notSavedMessage(err, 'add the image'))));
 
   server.registerTool('list_categories', {

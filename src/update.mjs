@@ -15,4 +15,5 @@ export const UPDATE_CHECK = `git -C "${MCP_FOLDER}" pull --ff-only`;
 export const UPDATE_RULE = 'Once per session, before your first task, check GitHub for an MCP update: run '
   + `${UPDATE_CHECK}. If it downloaded changes, run npm install --prefix "${MCP_FOLDER}" and ask the user to restart `
   + 'the MCP server (or reload MCP servers in their app) before you go on: the new rules apply only after the restart. '
-  + 'If it fails (local changes, no git, offline) or you can\'t run commands, tell the user in one line and go on. ';
+  + 'If it fails (local changes, no git, offline) or you can\'t run commands, tell the user in one line and go on. '
+  + 'Never use git reset --hard or anything else that discards the user\'s changes. ';

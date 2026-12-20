@@ -20,6 +20,11 @@ message ending in "Yes / No"), and wait for the answer before doing anything els
 `check_article` refuses an article unless all four are listed in `required_skills_installed` and the
 humanizer was run on the final draft (listed in `skills_used`).
 
+**Using a skill means following it.** List a skill as used only if you opened its SKILL.md (or your app
+loaded it) and followed it for this article. A skill installed during this session may not be loaded by
+your app until a restart: open its SKILL.md from the skills folder (`.agents/skills/<name>/SKILL.md`) and
+follow it. If the user asks whether you used a skill, say exactly what you did, and never claim more.
+
 ## Installing the required skills
 
 Do the whole setup yourself. Ask before anything that changes the computer outside this project, and hand
@@ -36,25 +41,32 @@ humanizer" or "the skills' logic by hand" instead.
      then `nvm install 22`. Warning: downloads and runs nvm's install script, adds lines to the shell startup
      file (`~/.bashrc` or `~/.zshrc`), and installs a second Node next to the current one.
    - On Windows: install the current Node LTS from nodejs.org (the user runs the installer).
-   Each of your commands may run in a new shell that doesn't know about nvm yet: start each one with
-   `. ~/.nvm/nvm.sh && nvm use 22 && …` until the user restarts the app.
+   Then run `nvm alias default 22`, so new shells use it too. Each of your commands may still run in a
+   new shell that doesn't know about nvm yet: start each one with `. ~/.nvm/nvm.sh && nvm use 22 && …`,
+   and check `node -v` in the same command that runs the installer.
 3. **Tell the user what is about to happen:** which skills, from which GitHub repositories (the table below),
    where they go (this project's `.agents/skills` folder, linked for your app; nothing for every project unless
    the user asks), and that the `skills` installer is downloaded from npm and run.
 4. **Install one skill at a time:** one command per skill, never chained with `&&`, so one failure doesn't
    hide the others.
-5. **Check the result, not the exit code.** A skill is installed when it shows in `npx skills list` or its
-   folder has a `SKILL.md`. The exit code can be non-zero after a good install, and npm warnings (such as
-   `EBADENGINE`) don't mean it failed. If the files are there but your skills list doesn't show the skill
-   yet, the app needs a restart: ask the user.
-6. **If you're blocked, hand over: don't work around it.**
+5. **Check the result, not the exit code.** A skill counts as installed only when `npx skills list` shows
+   it. npm warnings (such as `EBADENGINE`) don't mean it failed. But if the installer prints
+   **Installation failed** or an error (for example `Map.groupBy is not a function`, which means Node is too
+   old), it failed, even if the skill's folder was created: fix the cause and install it again. If
+   `npx skills list` shows the skill but your app's skills list doesn't yet, the app needs a restart: ask
+   the user, and meanwhile open the skill's SKILL.md yourself.
+6. **Read the installer's security assessment.** If any rating is High or Critical, tell the user the
+   skill, the rating and the review link it printed, and ask Yes/No whether to keep it (No for a required
+   skill means no articles). If it says the assessment was skipped because of a GitHub rate limit, tell the
+   user that `gh auth login` (or setting `GITHUB_TOKEN`) lets it run.
+7. **If you're blocked, hand over: don't work around it.**
    - **Your app refuses the command** (permission prompt, auto mode, sandbox): don't retry it in another form,
      and never turn off the sandbox or other protections. Give the user the exact command and ask them to
      approve it, or to run it themselves in a terminal in this project's folder, and to tell you when it's done.
    - **Something else is missing** (Node, git, internet access, permission to write the folder): say what's
      missing and the exact steps for their system, and ask them to tell you when it's done.
    - When they say it's done, check again (step 5) and carry on from where you stopped.
-7. **Finish with a short report:** each required skill and where it's installed, and anything the user still
+8. **Finish with a short report:** each required skill and where it's installed, and anything the user still
    has to do (for example restart the app).
 
 ## Choose the optional skills for one article

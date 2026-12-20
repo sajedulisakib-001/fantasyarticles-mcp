@@ -100,3 +100,24 @@ export function ownCredit(text) {
 export function creditFor(imageId) {
   return credits.get(String(imageId)) ?? null;
 }
+
+// ---- Images kept on this computer while the site can't be reached ----
+// upload_image keeps the chosen image under a temporary id, so check_article still works. create_post uploads it
+// when the site is back, or puts its address in the Bulk Post Upload CSV.
+const kept = new Map();
+let keptSeq = 0;
+const KEPT_ID_BASE = 9_000_000_000_000;
+
+/** Keeps an image ({url} from find_images, or {path} of a local file, with alt and credit); returns its temporary id. */
+export function keepImage({ url = null, path = null, alt = '', credit }) {
+  const id = KEPT_ID_BASE + (++keptSeq);
+  kept.set(String(id), { url, path, alt, credit });
+  cap(kept, MAX_CREDITS);
+  rememberCredit(id, credit);
+  return id;
+}
+
+/** The kept image behind a temporary id, or null for a real site image id. */
+export function keptImage(id) {
+  return id === undefined || id === null ? null : kept.get(String(id)) ?? null;
+}

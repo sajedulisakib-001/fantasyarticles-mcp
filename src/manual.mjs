@@ -118,7 +118,9 @@ export function notPostedMessage(err, file, post, csvText) {
     '2. Upload this CSV file and choose Draft (or Publish).',
     '3. Or open Admin → Add Post and paste the title and content in by hand.',
   ];
-  if (post?.image_id) {
+  if (post?.image_file) {
+    lines.push('', `The featured image is on this computer (${post.image_file}): add it to the post by hand after uploading.`);
+  } else if (post?.image_id) {
     lines.push('', 'The featured image is not in the CSV (it is only on the site that refused the post): add the image by hand after uploading.');
   }
   lines.push('', 'Note: the CSV uses language id 1 and the same category id; change them in Admin if they differ on that site.');
