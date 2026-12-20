@@ -424,3 +424,25 @@ test('server_instructions_name_the_required_skills', () => {
   for (const name of REQUIRED_SKILLS) assert.ok(INSTRUCTIONS.includes(name), name);
   assert.match(INSTRUCTIONS, /Yes\/No/);
 });
+
+// ---- Update check: once per session the agent pulls the MCP's latest version from GitHub ----
+test('instructions_tell_local_agents_to_check_for_an_mcp_update', async () => {
+  const { instructionsFor, VERSION, MCP_FOLDER } = await import('../../src/mcpServer.mjs');
+  const pkg = JSON.parse(readFileSync(join(MCP_FOLDER, 'package.json'), 'utf8'));
+  assert.equal(VERSION, pkg.version);
+  const local = instructionsFor({ remote: false });
+  assert.ok(local.includes(`git -C "${MCP_FOLDER}" pull --ff-only`), local);
+  assert.match(local, /before your first task/i);
+  assert.match(local, /npm install/);
+  assert.match(local, /restart/i);
+  assert.equal(INSTRUCTIONS, local);
+  // A remote server runs elsewhere: its agents can't update it, and its folder is not theirs to see.
+  assert.doesNotMatch(instructionsFor({ remote: true }), /git -C|pull --ff-only/);
+});
+
+test('check_connection_reports_the_mcp_version_and_update_command', async () => {
+  const { VERSION } = await import('../../src/mcpServer.mjs');
+  const d = JSON.parse(text(await mcp.callTool({ name: 'check_connection', arguments: {} })));
+  assert.equal(d.mcp.version, VERSION);
+  assert.match(d.mcp.update_check, /pull --ff-only/);
+});

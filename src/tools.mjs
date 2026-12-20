@@ -10,6 +10,7 @@ import { connectionHelp } from './help.mjs';
 import { searchImages, lookupImageRef, rememberCredit, ownCredit } from './images.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
+import { VERSION, UPDATE_CHECK } from './update.mjs';
 
 /** Post fields with the content reduced to the article (never a whole web page). */
 const withArticle = (a) => (typeof a.content === 'string' ? { ...a, content: articleHtml(a.content) } : a);
@@ -449,6 +450,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         permissions: perms,
         allow_publish: !!d.allow_publish,
         missing_for_article_of_the_day: missing,
+        ...(remote ? {} : { mcp: { version: VERSION, update_check: UPDATE_CHECK } }),
         next_step: missing.length
           ? 'Ask the user to tick these on the key in Admin → My AI keys → Edit (their role in Users → Roles & Permissions must allow them).'
           : 'Ready. Read fantasyarticles://playbook or run the article_of_the_day prompt.',

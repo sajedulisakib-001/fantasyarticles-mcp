@@ -4,10 +4,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createClient } from './client.mjs';
 import { registerTools } from './tools.mjs';
 import { registerPlaybook } from './playbook.mjs';
+import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
-export const VERSION = '0.3.0';
+export { VERSION, MCP_FOLDER };
 
-export const INSTRUCTIONS =
+const BASE_INSTRUCTIONS =
       'Manage FantasyArticles content with the user\'s own key: you can only do what their key and role allow. New posts are drafts. There is no delete. '
       + 'If check_connection fails, tell the user its how_to_fix steps and who can fix them (only the site owner can switch the AI API on); the setup command is: npm run setup -- --site <address> --token <key> --app <app>. '
       + 'First time connected: call start_article with mode setup (or the setup_agent prompt) and check_connection. '
@@ -24,8 +25,13 @@ export const INSTRUCTIONS =
       + 'tell the user the post was not published, give them the saved CSV path, and ask them to upload it in '
       + 'Admin → Bulk Post Upload (or paste the article in Admin → Add Post).';
 
+/** The server instructions. On this computer they start with the update rule; a remote server's agents can't update it. */
+export const instructionsFor = ({ remote = false } = {}) => (remote ? '' : UPDATE_RULE) + BASE_INSTRUCTIONS;
+
+export const INSTRUCTIONS = instructionsFor();
+
 export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
-  const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
   const client = createClient({ siteUrl, token });
   registerTools(server, client, { manualDir, remote, siteUrl });
   registerPlaybook(server, { client });

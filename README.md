@@ -64,6 +64,12 @@ npm run setup -- --site https://their-site.example --token fa_their_key --app <y
 3. **Reload your app** (Cline: MCP Servers → Restart; others: restart the app), then ask it:
    *"Check the FantasyArticles connection"*, *"Set up FantasyArticles"*, and later *"Write today's article"*.
 
+**Staying up to date.** Once per session, before its first task, the AI runs `git pull --ff-only` in this folder
+to get the latest version from GitHub. If anything changed, it runs `npm install` and asks you to restart the MCP
+server (or your app), because new rules apply only after a restart. If you changed files here yourself, the pull
+refuses to overwrite them and the AI tells you. (ChatGPT and other remote apps can't do this: whoever runs the
+server updates it.)
+
 The sections below show what the setup writes, if you prefer to do it by hand. Replace
 `/path/to/fantasyarticles-mcp` with this folder, and `node` with its full path if your app can't find it.
 
