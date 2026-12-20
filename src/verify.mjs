@@ -6,6 +6,7 @@ import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
 import { creditFor } from './images.mjs';
 import { knownArticle } from './session.mjs';
+import { missingRequiredSkills, skillName } from './skills.mjs';
 
 export const MIN_SOURCES = 3;
 
@@ -94,7 +95,7 @@ async function checkSource(src, { fetchPage, ownSite }) {
 }
 
 /**
- * @param {{title, content, image_id?, sources, skills_used?, no_skills_reason?}} input
+ * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?}} input
  * @param {{client, siteUrl?, fetchPage?}} deps
  */
 export async function checkArticle(input, { client, siteUrl, fetchPage = defaultFetchPage }) {
@@ -140,10 +141,15 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     if (!credit) errors.push(`Image ${input.image_id} was not uploaded with upload_image in this session, so its licence and credit are unknown. Use find_images + upload_image.`);
   }
 
-  // Skills: used, or a reason why none.
-  const skills = (input.skills_used || []).filter((s) => s && String(s.name || '').trim());
-  if (!skills.length && String(input.no_skills_reason || '').trim().length < 20) {
-    errors.push('List the skills you used for this article in skills_used (name and purpose), or explain in no_skills_reason why none could be used. See get_playbook part "skills".');
+  // Skills: the required ones are installed, and the humanizer was run on the draft.
+  const missing = missingRequiredSkills(input.required_skills_installed);
+  if (missing.length) {
+    errors.push(`Required skills not installed: ${missing.join(', ')}. Ask the user the Yes/No question from start_article step 0, `
+      + 'install them on Yes and list all four in required_skills_installed. On No, write no article.');
+  }
+  const used = (input.skills_used || []).map((s) => skillName(s?.name)).filter(Boolean);
+  if (!used.includes('humanizer')) {
+    errors.push('Run the humanizer skill on the final draft and list it in skills_used (name and purpose), with every other skill you used.');
   }
 
   // The article must have been started with start_article (so the agent received the checklist and rules).

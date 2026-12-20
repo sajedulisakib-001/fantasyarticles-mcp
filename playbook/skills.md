@@ -1,9 +1,28 @@
 # Skills for writing articles
 
-The playbook already includes the most useful techniques, so you can write a good article with no extra skills.
-Skills add depth for particular articles. This file says how to choose them, and which ones fit which need.
+Four skills are required for every article. Other skills are optional and add depth for particular articles.
+This file says which skills are required, how to choose the optional ones, and which ones fit which need.
 
-## Choose the skills for one article
+## Required skills
+
+**humanizer**, **find-skills**, **content-strategy** and **copywriting** must be installed before any article.
+They are free, need no API keys, and have MIT licences (install commands below).
+
+Before every article, check your skills list (or run `npx skills list`). If any of the four is missing, ask the
+user exactly this, as a Yes/No choice (your app's question tool with the two options Yes and No; otherwise a
+message ending in "Yes / No"), and wait for the answer before doing anything else:
+
+> FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
+
+- **Yes:** install every missing one (project scope, the commands below), confirm each now appears in your
+  skills list, then start the article.
+- **No:** stop. Write no article. Tell the user that articles need these skills and they can say Yes any time.
+- **An install fails:** show the user the error and the command to run themselves, and stop.
+
+`check_article` refuses an article unless all four are listed in `required_skills_installed` and the
+humanizer was run on the final draft (listed in `skills_used`).
+
+## Choose the optional skills for one article
 
 Do this before researching, for every article.
 
@@ -26,7 +45,7 @@ Do this before researching, for every article.
    getting around the site's protections, no posting to social media without approval.
 9. **Report.** In your final message, list the skills you used and any you suggested but didn't install.
 
-If no skill fits, write the article with the playbook alone and say so.
+If no optional skill fits, write the article with the required skills and the playbook, and say so.
 
 ## Which skill for which need
 
@@ -58,7 +77,7 @@ installing: repositories change.
 
 `npx skills add` installs a skill for the AI apps it finds on this computer (Claude Code, Codex,
 Cursor, Gemini CLI, Antigravity, VS Code and others); use its `-a` option to pick one. Apps without
-skill support (for example ChatGPT) can't install skills: follow the playbook without them.
+skill support (for example ChatGPT) can't install the required skills, so they can't write articles.
 
 | Skill | Source and licence | Install |
 |---|---|---|

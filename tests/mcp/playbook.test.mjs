@@ -11,6 +11,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
 import { registerPlaybook, PLAYBOOK_DIR } from '../../src/playbook.mjs';
+import { REQUIRED_SKILLS, REQUIRED_SKILLS_QUESTION } from '../../src/skills.mjs';
+import { INSTRUCTIONS } from '../../src/mcpServer.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const REPORT = {
@@ -389,4 +391,36 @@ test('subject_keys_in_the_map_match_the_checker', async () => {
   const t = readFileSync(join(PLAYBOOK_DIR, 'subjects.md'), 'utf8');
   const inMap = [...t.matchAll(/^\| [^|]+\(`([a-z_]+)`\) \|/gm)].map((m) => m[1]);
   assert.deepEqual([...inMap].sort(), [...SUBJECTS].sort());
+});
+
+// ---- Required skills: one Yes/No question, install on Yes, no article on No ----
+test('checklist_starts_with_the_required_skills_gate', async () => {
+  for (const args of [{ mode: 'article_of_the_day' }, { mode: 'my_article', topic: 'My garden', info: 'notes' }]) {
+    const t = toolText(await mcp.callTool({ name: 'start_article', arguments: args }));
+    inOrder(t, ['0. REQUIRED SKILLS', REQUIRED_SKILLS_QUESTION, '1. TOPIC']);
+    for (const name of REQUIRED_SKILLS) assert.ok(t.includes(name), name);
+    assert.match(t, /Yes/);
+    assert.match(t, /\bNo\b/);
+    assert.match(t, /wait for the answer/i);
+    assert.match(t, /required_skills_installed/);
+  }
+});
+
+test('playbook_files_require_the_four_skills', () => {
+  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  assert.match(skills, /## Required skills/);
+  for (const name of REQUIRED_SKILLS) assert.ok(skills.includes(name), name);
+  for (const f of ['skills.md', 'setup.md']) {
+    const t = readFileSync(join(PLAYBOOK_DIR, f), 'utf8');
+    assert.ok(t.includes(REQUIRED_SKILLS_QUESTION), `${f} quotes the question word for word`);
+    assert.doesNotMatch(t, /without them\.|playbook alone|follow the playbook without them|no extra skills/i, f);
+  }
+  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
+  assert.doesNotMatch(aotd, /why none could be used|If the humanizer skill is installed/);
+  assert.match(aotd, /required skills/i);
+});
+
+test('server_instructions_name_the_required_skills', () => {
+  for (const name of REQUIRED_SKILLS) assert.ok(INSTRUCTIONS.includes(name), name);
+  assert.match(INSTRUCTIONS, /Yes\/No/);
 });

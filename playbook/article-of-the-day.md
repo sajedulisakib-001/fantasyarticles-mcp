@@ -12,7 +12,8 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 - at least 3 sources from 3 different sites open, and each contains the exact sentence you quote from it;
 - every one of those sources is linked in the article;
 - the featured image came from `find_images` + `upload_image` (licence and credit known);
-- you list the skills you used (or say why none could be used);
+- the 4 required skills are installed (humanizer, find-skills, content-strategy, copywriting) and you list
+  the skills you used, including the humanizer on the final draft;
 - you pass the ARTICLE ID from `start_article` (so the checklist and rules were read);
 - at least 3 `h2` sections, a "Sources" heading, and an FAQ section (except news and fact checks);
 - at least 2 links to our own posts once the site has a few posts;
@@ -80,10 +81,12 @@ Decide whether the piece is mainly **searchable** (answers a question people typ
 **shareable** (a story or surprise people pass on). Over a week, aim for roughly 60% searchable,
 30% shareable and 10% experiments.
 
-**Choose the skills for this article.** List what this article needs (for example recent opinions,
-deep research, scientific data, a generated image), then follow the skills rules (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`).
-Use installed skills that match. Offer missing ones from its table, or search with find-skills when
-nothing fits. Install nothing without the user's yes.
+**Choose the skills for this article.** The 4 required skills must already be installed (checklist step 0:
+one Yes/No question if any is missing, and no article on No). Use content-strategy for the topic and angle
+and copywriting for the title and hooks. Then list what else this article needs (for example recent
+opinions, deep research, scientific data, a generated image) and follow the skills rules
+(`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`): use installed skills that match, offer
+optional ones from its table, or search with find-skills when nothing fits. Install no optional skill without the user's yes.
 
 ## 3. Research
 
@@ -161,7 +164,7 @@ Do a final edit for patterns that make writing sound machine-made:
 - chatbot leftovers ("I hope this helps", "Great question").
 
 Vary sentence length. Prefer concrete nouns, names and numbers. Do not change quotes, numbers,
-citations or conclusions while editing. If the humanizer skill is installed, run it on the draft.
+citations or conclusions while editing. Then run the humanizer skill on the draft (it is required).
 
 ## 7. Persuade honestly
 

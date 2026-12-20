@@ -94,7 +94,8 @@ beforeEach(() => { requests = []; existingTitles = []; failPosts = false; });
 const text = (r) => r.content.map((c) => c.text).join('\n');
 const json = (r) => JSON.parse(text(r));
 const article = (over = {}) => ({ title: 'Why octopuses have three hearts', content: CONTENT, image_id: 901, sources: SOURCES,
-  skills_used: [{ name: 'humanizer', purpose: 'final edit' }], article_type: 'explainer', subject: 'science', article_id: ARTICLE_ID, ...over });
+  skills_used: [{ name: 'humanizer', purpose: 'final edit' }], required_skills_installed: ['humanizer', 'find-skills', 'content-strategy', 'copywriting'],
+  article_type: 'explainer', subject: 'science', article_id: ARTICLE_ID, ...over });
 const check = async (over) => json(await mcp.callTool({ name: 'check_article', arguments: article(over) }));
 
 test('good_article_passes_and_gets_an_id', async () => {
@@ -131,11 +132,29 @@ test('sources_must_be_linked_in_the_article', async () => {
   assert.ok(d.errors.some((e) => e.includes('https://uni.example/brains')), JSON.stringify(d.errors));
 });
 
+test('required_skills_must_be_installed_and_humanizer_used', async () => {
+  // A missing required skill fails, and the error names it and points to the Yes/No question.
+  const missing = await check({ required_skills_installed: ['humanizer', 'find-skills', 'content-strategy'] });
+  assert.equal(missing.passed, false);
+  assert.ok(missing.errors.some((e) => e.includes('copywriting') && /Yes\/No/.test(e)), JSON.stringify(missing.errors));
+  assert.equal((await check({ required_skills_installed: undefined })).passed, false);
+  // Install names and any case are fine.
+  const names = await check({ required_skills_installed: ['blader/humanizer', 'vercel-labs/skills@find-skills',
+    'coreyhaines31/marketingskills@content-strategy', 'Copywriting'] });
+  assert.equal(names.passed, true, JSON.stringify(names.errors));
+  // The humanizer must have been run on the draft.
+  const noHumanizer = await check({ skills_used: [{ name: 'copywriting', purpose: 'headline' }] });
+  assert.equal(noHumanizer.passed, false);
+  assert.ok(noHumanizer.errors.some((e) => /humanizer/.test(e)), JSON.stringify(noHumanizer.errors));
+  // A reason is no longer a way around the skills.
+  const excuse = await check({ skills_used: [], required_skills_installed: [], no_skills_reason: 'This app cannot install or run skills at all.' });
+  assert.equal(excuse.passed, false);
+});
+
 test('image_skills_length_and_repeat_rules', async () => {
   assert.ok((await check({ image_id: undefined })).errors.some((e) => /image/i.test(e)));
   assert.ok((await check({ image_id: 555 })).errors.some((e) => /upload_image/.test(e)));
   assert.ok((await check({ skills_used: [] })).errors.some((e) => /skills/i.test(e)));
-  assert.equal((await check({ skills_used: [], no_skills_reason: 'This app cannot install or run skills at all.' })).passed, true);
   assert.ok((await check({ content: `<p>${words(100)}</p>${CONTENT.slice(CONTENT.indexOf('<h2>Sources'))}` })).errors.some((e) => /words/.test(e)));
   existingTitles = ['Why Octopuses Have Three Hearts'];
   assert.ok((await check()).errors.some((e) => /#100/.test(e)));

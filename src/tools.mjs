@@ -136,8 +136,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     title: 'Check the article before saving',
     description: 'Required before create_post (and before update_post changes content). Opens every source page and checks that '
       + 'your quote really appears there, that at least 3 sources from 3 different sites are verified and linked in the article, '
-      + 'that the featured image came from upload_image (licence and credit known), that you list the skills you used '
-      + '(or why none), the length, the rules of the article type (history and biography: 4 sources and real dates; news: the date; '
+      + 'that the featured image came from upload_image (licence and credit known), that the 4 required skills are installed '
+      + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type (history and biography: 4 sources and real dates; news: the date; '
       + 'fact check: a verdict; health and money: not-advice line), and that the site has no post with the same title. '
       + 'Returns errors to fix, or a verification_id. '
       + 'For each source give the page URL and one sentence copied EXACTLY from that page (20–300 characters) that supports your text.',
@@ -154,7 +154,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       })).min(1).max(12),
       skills_used: z.array(z.object({ name: z.string().min(1).max(100), purpose: z.string().max(300).optional() })).max(20).optional()
         .describe('Skills you used for this article and what for'),
-      no_skills_reason: z.string().max(500).optional().describe('Only if no skill could be used: why'),
+      required_skills_installed: z.array(z.string().min(1).max(100)).max(20).optional()
+        .describe('The required skills you confirmed are installed: humanizer, find-skills, content-strategy, copywriting'),
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, safe(async (a) => ok(await checkArticle(a, { client, siteUrl, fetchPage }))));

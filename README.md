@@ -209,7 +209,8 @@ The AI can't save an article until the server has checked it (`check_article`):
 - **A licensed image:** the featured image must come from `find_images` (Openverse: CC0, public domain,
   CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
   credit. The credit (title, creator, licence) is saved as the image caption and added under the article.
-- **Skills:** the AI must say which skills it used for the article, or why none could be used.
+- **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) must be installed,
+  and the AI must list the skills it used, including the humanizer on the final draft.
 - **Article type rules:** history and biography articles need 4 sources and real dates; news and fact
   checks must give the date; fact checks need a verdict; health and money articles must say they are not advice.
 - **The process itself:** the AI must start with `start_article` (it gets the checklist, the rules and a
@@ -267,10 +268,16 @@ list them as **setup_agent**, **article_of_the_day** and **write_my_article**.
   voice, and asks before publishing private details. You can also just say it in chat, e.g.
   *"Write an article about my rooftop garden; here are my notes: …"*.
 
-For each article the AI decides which skills it needs (`playbook/skills.md` maps needs to skills, such as
+**Required skills.** Every article needs **humanizer**, **find-skills**, **content-strategy** and
+**copywriting** (free, no API keys). If any is missing, the AI asks you one Yes/No question: *"FantasyArticles
+needs 4 skills to write articles … These are the most important skills and must be installed: without them I
+will not write any article. Install them now?"* Yes installs them; No means no article is written. Apps that
+can't install skills (for example ChatGPT) can't write articles.
+
+For each article the AI also decides which optional skills it needs (`playbook/skills.md` maps needs to skills, such as
 recent opinions → last30days, scientific data → claude-scientific-skills, image → imagegen). If none fits, it
-searches with **find-skills**. It runs a safety check, tells you the cost and risks, and installs nothing
-without your yes.
+searches with **find-skills**. It runs a safety check, tells you the cost and risks, and installs no optional
+skill without your yes.
 
 New keys get "Read the content report" automatically. For keys made before, tick it in **Admin → My AI keys
 → Edit**. `check_connection` tells the AI what's missing.

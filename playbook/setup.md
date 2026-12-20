@@ -34,26 +34,34 @@ Never ask the user to paste their API key into the chat. It belongs only in the 
 
 Read the skills rules: `get_playbook` part `skills` (resource `fantasyarticles://playbook/skills`, same text).
 
+Four skills are required: **humanizer** (removes machine-sounding writing), **find-skills** (finds a skill
+for a particular article later), **content-strategy** (topic and angle) and **copywriting** (titles and hooks).
+They are free, need no API keys, and have MIT licences. Without them no article is written.
+
 1. **Check what your app can do.** Can you run shell commands (for `npx skills add`)? Does your app
-   have skills or plugins? If not (for example ChatGPT), tell the user that skills can't be installed
-   here, and that you will follow the playbook without them. Then go to step 3b.
+   have skills or plugins? If not (for example ChatGPT), tell the user that this app can't install the
+   required skills, so it can't write FantasyArticles articles, and that an app with skills (Claude Code,
+   Codex, Cursor, Gemini CLI, Antigravity, VS Code …) can. Then go to step 3b.
 2. **See what is already installed.** Look at your list of available skills (and run `npx skills list`
    if your app supports it). Tell the user which of these are installed: humanizer, find-skills,
    content-strategy, copywriting, marketing-psychology, social-content, last30days.
-3. **Recommend the starter set** that is missing: **humanizer** (removes machine-sounding writing),
-   **find-skills** (finds a skill for a particular article later), **copywriting** and
-   **content-strategy**. For each: what it adds, cost and API keys (these four need none), licence,
-   and the exact install command from the skills table.
-4. **Ask once, then install only what the user said yes to.** Install nothing without the user's clear yes. Use the exact command from the table
-   (`npx skills add …`, project scope; add `-g` only if the user wants it for every project).
+3. **If any required skill is missing, ask one Yes/No question.** Ask exactly this, as a Yes/No choice (your
+   app's question tool with the two options Yes and No; otherwise a message ending in "Yes / No"), and wait
+   for the answer:
+
+   > FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
+
+4. **Install nothing without the user's clear yes.** **Yes: install every missing one** with the exact command from the skills table (`npx skills add …`,
+   project scope; add `-g` only if the user wants it for every project). **No:** install nothing, and tell
+   the user that no article will be written until they say Yes.
 5. **Confirm each install worked:** the skill now appears in your skills list (or `npx skills list`),
    and you can open its SKILL.md. If an install failed, show the user the error and the command to
    run themselves. Never say a skill is installed until you have confirmed it.
 6. **Remember** which skills are installed (step 4 below), so every article uses them.
 
-Other skills from the table are offered only when an article needs them (start_article's SKILLS
-step). For every article you must tell `check_article` which skills you used, or why none could be
-used, so don't skip this.
+Optional skills from the table are offered only when an article needs them (start_article's SKILLS
+step), and installed only after the user's yes. For every article, `check_article` asks which skills you
+used and checks that the four required skills are installed.
 
 ## 3b. Two ways to ask for an article
 
