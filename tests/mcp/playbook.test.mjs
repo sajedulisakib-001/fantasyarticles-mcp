@@ -156,7 +156,8 @@ test('check_connection_bad_key_explains', async () => {
 test('playbook_resources', async () => {
   const { resources } = await mcp.listResources();
   const uris = resources.map((r) => r.uri).sort();
-  assert.deepEqual(uris, ['fantasyarticles://playbook', 'fantasyarticles://playbook/article-types', 'fantasyarticles://playbook/setup',
+  assert.deepEqual(uris, ['fantasyarticles://examples/csv-example', 'fantasyarticles://examples/csv-template',
+    'fantasyarticles://playbook', 'fantasyarticles://playbook/article-types', 'fantasyarticles://playbook/setup',
     'fantasyarticles://playbook/skills', 'fantasyarticles://playbook/subjects', 'fantasyarticles://playbook/your-article']);
   const main = await mcp.readResource({ uri: 'fantasyarticles://playbook' });
   assert.equal(main.contents[0].mimeType, 'text/markdown');
@@ -500,4 +501,21 @@ test('install_rules_cover_failed_installs_node_default_and_security_ratings', ()
 
 test('update_rule_never_discards_the_users_changes', () => {
   assert.match(INSTRUCTIONS, /Never use git reset --hard/);
+});
+
+// ---- Bulk Post Upload CSV: a template and an example for the agent ----
+test('csv_template_and_example_are_readable_and_match_the_columns', async () => {
+  const { CSV_COLUMNS } = await import('../../src/manual.mjs');
+  const header = CSV_COLUMNS.map((c) => `"${c}"`).join(',');
+  for (const [uri, part] of [['fantasyarticles://examples/csv-template', 'csv_template'], ['fantasyarticles://examples/csv-example', 'csv_example']]) {
+    const res = (await mcp.readResource({ uri })).contents[0];
+    assert.equal(res.mimeType, 'text/csv');
+    assert.equal(res.text.split('\n')[0], header, uri);
+    const viaTool = toolText(await mcp.callTool({ name: 'get_playbook', arguments: { part } }));
+    assert.ok(viaTool.includes(header), part);
+  }
+  const example = toolText(await mcp.callTool({ name: 'get_playbook', arguments: { part: 'csv_example' } }));
+  assert.match(example, /Sailboat sailing during sunset/);
+  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
+  assert.match(aotd, /csv_example/);
 });

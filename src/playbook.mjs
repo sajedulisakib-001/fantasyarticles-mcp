@@ -22,6 +22,13 @@ const DOCS = [
     description: 'Rules per article type: history and origin stories, biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides, and sensitive subjects.' },
   { name: 'playbook-your-article', uri: 'fantasyarticles://playbook/your-article', file: 'your-article.md', title: 'Your own article',
     description: 'Rules for writing an article from the user\'s own topic, facts, notes, links and experience.' },
+  { name: 'csv-template', uri: 'fantasyarticles://examples/csv-template', file: 'examples/csv_template.csv', mimeType: 'text/csv',
+    title: 'Bulk Post Upload CSV template',
+    description: 'The empty CSV with the 14 columns Admin → Bulk Post Upload expects, in this order.' },
+  { name: 'csv-example', uri: 'fantasyarticles://examples/csv-example', file: 'examples/csv_example.csv', mimeType: 'text/csv',
+    title: 'Bulk Post Upload CSV example',
+    description: 'Two example rows (an article and a video post) showing how each column is filled. Format only: placeholder '
+      + 'text, not articles to post. In real posts the image still comes only from find_images or the user.' },
 ];
 
 /** Keeps user text inside its block: no closing tag can end it early. */
@@ -32,7 +39,8 @@ const message = (text) => ({ role: 'user', content: { type: 'text', text } });
 
 /** Parts of the playbook, by the name the get_playbook tool uses. */
 const PARTS = { article: 'article-of-the-day.md', setup: 'setup.md', skills: 'skills.md', your_article: 'your-article.md',
-  subjects: 'subjects.md', article_types: 'article-types.md' };
+  subjects: 'subjects.md', article_types: 'article-types.md', csv_template: 'examples/csv_template.csv',
+  csv_example: 'examples/csv_example.csv' };
 
 /** The short checklist every article starts with. The server enforces the CHECK and SAVE steps. */
 function checklist(firstStep) {
@@ -157,8 +165,9 @@ const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: t
 /** @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} server */
 export function registerPlaybook(server, { client } = {}) {
   for (const doc of DOCS) {
-    server.registerResource(doc.name, doc.uri, { title: doc.title, description: doc.description, mimeType: 'text/markdown' },
-      async (uri) => ({ contents: [{ uri: uri.href, mimeType: 'text/markdown', text: read(doc.file) }] }));
+    const mimeType = doc.mimeType || 'text/markdown';
+    server.registerResource(doc.name, doc.uri, { title: doc.title, description: doc.description, mimeType },
+      async (uri) => ({ contents: [{ uri: uri.href, mimeType, text: read(doc.file) }] }));
   }
 
   server.registerPrompt('article_of_the_day', {
@@ -197,9 +206,11 @@ export function registerPlaybook(server, { client } = {}) {
     description: 'Read the FantasyArticles writing rules. part "article": the article-of-the-day playbook (follow it for every '
       + 'article); "your_article": rules for an article from the user\'s own topic and information; "skills": how to choose '
       + 'skills for an article; "subjects": every field we cover with example topics and categories; "article_types": rules for '
-      + 'history, biography, explainer, news, fact check, how-to, list, comparison and guide articles; "setup": first-time setup. '
+      + 'history, biography, explainer, news, fact check, how-to, list, comparison and guide articles; "setup": first-time setup; '
+      + '"csv_template" and "csv_example": the Admin → Bulk Post Upload CSV format (columns in order, and two example rows). '
       + 'Read "article" before writing any post.',
-    inputSchema: { part: z.enum(['article', 'your_article', 'skills', 'setup', 'subjects', 'article_types']).describe('Which part of the playbook') },
+    inputSchema: { part: z.enum(['article', 'your_article', 'skills', 'setup', 'subjects', 'article_types', 'csv_template', 'csv_example'])
+      .describe('Which part of the playbook') },
     annotations: readOnly,
   }, async ({ part }) => textResult(read(PARTS[part])));
 

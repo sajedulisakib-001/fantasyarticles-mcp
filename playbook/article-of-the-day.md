@@ -219,6 +219,10 @@ Every article needs a featured image, and only images we may legally use:
    under a temporary id, `check_article` still opens the sources, and `create_post` saves the CSV
    (with the image address). Never give the user an article to publish by hand that `check_article`
    has not passed.
+7. **The CSV format** (for example when the user asks for a CSV of several posts): `get_playbook` part
+   `csv_template` (the 14 columns, in order) and part `csv_example` (two filled rows), also the resources
+   `fantasyarticles://examples/csv-template` and `fantasyarticles://examples/csv-example`. The example's text
+   and images are placeholders: real posts still need `check_article`, and images only from `find_images`.
 
 **Gate: checklist.** Every item must be "yes" before `create_post`:
 
