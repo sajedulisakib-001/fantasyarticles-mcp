@@ -236,6 +236,11 @@ It returns a `verification_id`; `create_post` refuses anything without one, and 
 needs a new check. Pages that only show their text with JavaScript can't be checked: the AI must use another
 source for that fact.
 
+### Benchmark
+
+`npm run bench` shows how well an AI writes six fixed topics through this server, and compares versions. It costs money, so it
+starts only with `--yes` and a budget. See `bench/README.md`.
+
 ### Image tools
 
 The built-in editor needs no screen, no Python and no account, on Windows, macOS and Linux (x64 or ARM). During setup the AI
