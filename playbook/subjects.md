@@ -1,12 +1,11 @@
 # Subjects to write about
 
-FantasyArticles covers every field people are curious about. Pick topics from this map together with the
-content report: the report says what our readers like and where we have gaps; this map makes sure we keep
-covering the whole world, not only one corner of it.
+FantasyArticles covers every field people are curious about. Choose the topic from what people search for and talk about now; the reader report only breaks ties and warns about repeats.
+This map makes sure we keep covering the whole world, not only one corner of it.
 
 How to use it:
 
-- **Choosing a topic:** start from the report's gaps and trending items. If they don't give a clear topic,
+- **Choosing a topic:** follow step 2 of the article playbook. If current demand doesn't give a clear topic,
   pick an area below that the site covers least (count posts per category with `list_categories`), then a
   subtopic, then an angle (evergreen or timely).
 - **Balance:** over a week, cover at least 3 different areas. Mix evergreen pieces (they bring search

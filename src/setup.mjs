@@ -196,8 +196,8 @@ const USAGE = `FantasyArticles MCP setup
   --print   only print the settings to add by hand
   --no-check  don't test the key against the site
 
-AI agents: run this with the flags (ask the user for the site address and their key; never invent them),
-then reload your app and call the check_connection tool.`;
+AI agents: ask the user to run this in a terminal without --token (it asks for their key there; never ask for the
+key in the chat, never invent it), then reload your app and call the check_connection tool.`;
 
 async function main() {
   let args;

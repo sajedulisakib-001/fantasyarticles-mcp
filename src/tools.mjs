@@ -10,6 +10,7 @@ import { connectionHelp } from './help.mjs';
 import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, keptImage } from './images.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
+import { LIMITS } from './rules.mjs';
 import { VERSION, UPDATE_CHECK } from './update.mjs';
 
 /** Post fields with the content reduced to the article (never a whole web page). */
@@ -150,9 +151,9 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   server.registerTool('check_article', {
     title: 'Check the article before saving',
     description: 'Required before create_post (and before update_post changes content). Opens every source page and checks that '
-      + 'your quote really appears there, that at least 3 sources from 3 different sites are verified and linked in the article, '
+      + `your quote really appears there, that at least ${LIMITS.sources} sources from ${LIMITS.sites} different sites are verified and linked in the article, `
       + 'that the featured image came from upload_image (licence and credit known), that the 4 required skills are installed '
-      + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type (history and biography: 4 sources and real dates; news: the date; '
+      + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type ' + `(history and biography: ${LIMITS.historySources} sources and real dates; news: the date; `
       + 'fact check: a verdict; health and money: not-advice line), and that the site has no post with the same title. '
       + 'Returns errors to fix, or a verification_id. '
       + 'For each source give the page URL and one sentence copied EXACTLY from that page (20–300 characters) that supports your text.',
@@ -185,8 +186,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     inputSchema: {
       ...postFields,
       summary: z.string().min(40).max(5000).describe('Required: 1–2 sentences shown in lists'),
-      meta_description: z.string().min(50).max(200).describe('Required: 120–160 characters for search results'),
-      tags: z.array(z.string().min(1).max(50)).min(3).max(8).describe('Required: 3 to 6 tags, reuse existing ones (list_tags)'),
+      meta_description: z.string().min(LIMITS.metaDescriptionMin).max(LIMITS.metaDescriptionMax).describe('Required: 140 to 155 characters is best for search results'),
+      tags: z.array(z.string().min(1).max(50)).min(LIMITS.tagsMin).max(LIMITS.tagsMax).describe(`Required: ${LIMITS.tagsMin} to ${LIMITS.tagsMax} tags, reuse existing ones (list_tags)`),
       verification_id: z.string().max(100).describe('From check_article'),
     },
     annotations: write,
@@ -428,7 +429,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     title: 'Get the content report',
     description: 'The shared report every writer uses: which published posts readers like most, trending posts, strong and '
       + 'weak categories and tags, title words and formats that do best, content gaps, posts worth refreshing, plain-English '
-      + 'recommendations and the owner\'s editor notes. Read it before choosing a topic, together with the playbook (start_article or get_playbook).'
+      + 'recommendations and the owner\'s editor notes. A light hint for ties, repeats, titles and formats, not the source of the topic (playbook step 2; see start_article or get_playbook).'
       + (remote ? '' : ' If the site cannot be reached, pass file_path: the JSON the user downloads from Admin → AI insights → Download for your AI.'),
     inputSchema: {
       lang_id: id.optional().describe('Language id; defaults to the site language'),

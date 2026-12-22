@@ -10,7 +10,7 @@ Sort the user's material into:
 
 - **Facts**: numbers, dates, names, events. Check them (step 3).
 - **Experience**: what the user did, saw or tested. This is the most valuable part, because
-  readers and search engines reward first-hand experience. Keep it, and keep it as theirs.
+  readers and search engines reward first-hand experience. Keep it. The user's own experience needs no source, but the article must say it is theirs.
 - **Opinions**: what the user thinks. Keep them clearly as opinion ("In my experience…",
   "I think…"). Don't present them as facts, and don't quietly change them.
 - **Sources**: links and references. Open every one before you rely on it.
@@ -39,8 +39,7 @@ write.
 
 ## 4. Fit it to what readers like
 
-Call `get_content_insights`, then use it to choose the angle, title, format, length, category and
-tags. If the report suggests an angle different from the user's wish, you may mention it in one
+Call `get_content_insights` and use it as a light hint for the title, format, length, category and tags. If the report suggests an angle different from the user's wish, you may mention it in one
 line, but the user's wish wins.
 
 Before writing, call `list_posts` with `q=` for the main keyword. If we already have a post on

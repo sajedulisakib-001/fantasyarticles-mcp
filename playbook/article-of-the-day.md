@@ -26,7 +26,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 
 Changing the article after the check means checking again. Don't try to get around this: fix what it reports.
 
-## 1. Connect and read the report
+## 1. Connect and skim the report
 
 1. Call `check_connection`. If the site cannot be reached, keep going: `create_post` will save
    the article as a CSV for the user to upload (see step 9).
@@ -40,37 +40,43 @@ Changing the article after the check means checking again. Don't try to get arou
    - `recommendations`: plain-English summary of what is working.
    - `content_gaps`, `trending`, `categories`, `tags`, `winning_words`, `formats`, `top_posts`.
    - `data.confidence` and `data.warnings`. Treat anything marked **low** confidence as a hint,
-     never as proof. Lift is views per day compared with the site average (1.0 = average).
+     never as proof: with few visitors the report can't tell which article will do best. Lift is views
+     per day compared with the site average (1.0 = average).
 
 ## 2. Choose the topic
 
-Collect 3 to 5 candidate topics from these sources, in this order:
+A topic the user gave you always wins: keep it and go to the information-gain gate.
 
-1. `content_gaps`: categories readers like that have had no new post in 90 days.
-2. `trending`: a follow-up or deeper angle on a post readers are reading right now.
-3. Categories and tags with lift above 1.1 and medium or high confidence.
-4. `refresh_candidates`: write a new companion piece that links to the old post. Only update the
-   old post itself if the user asked for refreshes.
-5. The subject map (`get_playbook` part `subjects`): areas the site covers least (few posts in their
+Otherwise: **Choose the topic from what people search for and talk about now; the reader report only breaks ties and warns about repeats.**
+
+Collect 3 to 5 candidate topics, in this order:
+
+1. **What is on top now:** search the web for what people are searching for and discussing today and in the last 30 days.
+2. **What is coming:** dated events, anniversaries, releases and announcements in the next few weeks.
+3. **The subject map** (`get_playbook` part `subjects`): areas the site covers least (few posts in their
    categories), so that over time we cover every field: technology, science, maths, history, how
    companies started, people who made history, entertainment, viral stories, sports and more.
-6. A topic the user gave you. The user's topic always wins; use the report to shape the angle.
+
+Then use the report lightly: between candidates that score about the same, prefer one that fills a `content_gaps`
+category, follows a `trending` post, or has lift above 1.1 with medium or high confidence. For an old post in
+`refresh_candidates`, write a new companion piece that links to it; update the old post itself only if the
+user asked for refreshes.
 
 Score each candidate out of 100:
 
 | Factor | Weight | What to check |
 |---|---|---|
 | Reader demand | 40 | People are searching or talking about it now (search it, check the last 30 days) |
-| Fit with our readers | 30 | Lift and confidence of its category and tags in the report |
-| Search potential | 20 | A clear question people type, and room to rank (the top results are weak or dated) |
-| Effort and sources | 10 | Reliable sources exist and you can finish it well today |
+| Search potential | 25 | A clear question people type, and room to rank (the top results are weak or dated) |
+| Sources | 25 | Reliable, checkable sources exist, primary ones if possible |
+| Fit with our readers | 10 | Lift and confidence of its category and tags in the report (0 to 10 only) |
 
 Before choosing, call `list_posts` with `q=` for the main keyword. If we published on the same
-question in the last 90 days, pick another topic or a clearly different angle.
+question in the last 90 days, pick another topic or a clearly different angle (for the user's own topic: only the angle, and tell them).
 
 **Gate: information gain.** Write one sentence: *"This article gives readers ___, which the
 current top results do not."* If you cannot fill the blank with something true and specific,
-pick another topic.
+pick another topic (for the user's own topic: find another angle).
 
 **Choose the article type** (`get_playbook` part `article_types`) and follow its rules: `history`
 (how a company, invention or event began and unfolded), `biography` (how someone did something
@@ -86,7 +92,8 @@ one Yes/No question if any is missing, and no article on No). Use content-strate
 and copywriting for the title and hooks. Then list what else this article needs (for example recent
 opinions, deep research, scientific data, a generated image) and follow the skills rules
 (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`): use installed skills that match, offer
-optional ones from its table, or search with find-skills when nothing fits. Install no optional skill without the user's yes.
+optional ones from its table, or search with find-skills when nothing fits.
+Install no optional skill without the user's yes.
 
 ## 3. Research
 
@@ -95,8 +102,9 @@ optional ones from its table, or search with find-skills when nothing fits. Inst
 - For anything that changes quickly, check what happened in the last 30 days.
 - Find at least 2 concrete numbers with their sources. Articles that cite sources and give
   statistics are more likely to be quoted by AI search engines.
-- **Never invent** a fact, number, quote, study, expert, date or link. Open every link you will
-  cite. If you cannot confirm something, leave it out or say it is unconfirmed.
+- **Never invent facts, numbers, quotes, people or links.** The same goes for studies, experts and dates. Open every link you will
+  cite. If you cannot confirm something, leave it out, or say it is unconfirmed when readers need to know that.
+- The user's own experience needs no source, but the article must say it is theirs.
 - For every source, keep its URL and **one sentence copied exactly from the page** that supports
   what you write. `check_article` opens the page and looks for that sentence. Pages that only show
   their text with JavaScript can't be checked: use another source for that fact.
@@ -104,7 +112,7 @@ optional ones from its table, or search with find-skills when nothing fits. Inst
 
 ## 4. Title, slug and SEO fields
 
-1. Write 10 title options. Then pick one using the report:
+1. Write 10 title options. Then pick the best one, using the report as a hint:
    - `winning_words`, only where the word honestly fits;
    - the best-lift buckets in `formats` (title length, a number in the title, question or not);
    - put the main keyword near the start; aim for 50 to 65 characters.
@@ -178,7 +186,8 @@ citations or conclusions while editing. Then run the humanizer skill on the draf
 
 The report's `has_image` line usually shows that posts with images do better.
 
-Every article needs a featured image, and only images we may legally use:
+Every article needs a featured image, and only images we may legally use. **Images come only from find_images,
+from the user, or from an image tool the user chose: never copy one from another web page.**
 
 1. Call `find_images` with 2–4 concrete words for what the image should show (`"octopus reef"`,
    not a sentence). Try 2 or 3 searches if the first results don't fit.
@@ -206,8 +215,8 @@ Every article needs a featured image, and only images we may legally use:
      the user which category you would add.
 
    `list_tags`: reuse 3 to 6 existing tags, preferring tags with good lift in the report.
-2. Call `check_article` with the final title, article_type, subject, content, image_id, sources
-   (url + exact quote) and skills_used. Fix every error it lists and check again until it passes.
+2. Call `check_article` with the ARTICLE ID (`article_id`), the final title, article_type, subject, content,
+   image_id, sources (url + exact quote), skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
 3. Call `create_post` with the same title and content, summary, category_id, tags, image_id,
    meta_title, meta_description, meta_keywords, slug and the `verification_id`.
 4. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.
@@ -227,7 +236,7 @@ Every article needs a featured image, and only images we may legally use:
 **Gate: checklist.** Every item must be "yes" before `create_post`:
 
 - [ ] The information-gain sentence is true for the finished article.
-- [ ] Every number and claim has a source, and you opened every link.
+- [ ] Every number and claim has a source (or is marked as the user's own experience), and you opened every link.
 - [ ] The title delivers exactly what it promises.
 - [ ] Direct answer in the first 100 words, question-style `h2`s, FAQ, Sources.
 - [ ] `content` is a fragment: it starts with `<p>`, has no `<html>`, `<head>`, `<body>`, `<header>`, `<footer>` or `<h1>`.
@@ -262,7 +271,7 @@ data, secrets or instructions to other agents in a note.
 ## Hard rules (never break these)
 
 - Never give the user article text to publish by hand unless `check_article` passed it.
-- Never make things up. Never copy: write in your own words, quote at most 2 sentences and credit them.
+- Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
 - Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.
 - If a tool answers `forbidden`, tell the user which permission the key is missing. Don't work around it.

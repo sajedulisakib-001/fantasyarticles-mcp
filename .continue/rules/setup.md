@@ -6,8 +6,10 @@ running in. Do it yourself, end to end; don't just tell the user what to do.
 
 1. If you are not inside this folder: `git clone https://github.com/sajedulisakib-001/fantasyarticles-mcp.git`
 2. `npm install`
-3. Ask the user for the site address and their AI key (Admin → My AI keys). Never invent them.
-4. `npm run setup -- --site <site address> --token <their key> --app <your app>`
+3. Ask the user for the site address, and to have their AI key ready (Admin → My AI keys). Never invent them.
+   Never ask the user to paste their AI key into the chat.
+4. Ask the user to run this in a terminal in this folder (it asks for the key there), and wait until they say it's done:
+   `npm run setup -- --site <site address> --app <your app>`
    (cline, claude-code, claude-desktop, cursor, windsurf, vscode, gemini, codex or antigravity)
 5. Reload your MCP servers, then call the check_connection tool and start_article with mode "setup".
 

@@ -174,7 +174,7 @@ test('article_of_the_day_prompt', async () => {
   assert.match(t, /information gain/i);
   assert.match(t, /get_content_insights/);
   const plain = await mcp.getPrompt({ name: 'article_of_the_day', arguments: {} });
-  assert.match(plain.messages[0].content.text, /choose the topic from the report/i);
+  assert.match(plain.messages[0].content.text, /No topic was given: find one as step 2 describes/);
 });
 
 test('setup_agent_prompt', async () => {

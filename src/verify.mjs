@@ -7,17 +7,13 @@ import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
 import { creditFor } from './images.mjs';
 import { knownArticle } from './session.mjs';
 import { missingRequiredSkills, skillName } from './skills.mjs';
-
-export const MIN_SOURCES = 3;
+import { LIMITS } from './rules.mjs';
 
 /** Article types (playbook part "article_types") and subject keys (part "subjects"). */
 export const ARTICLE_TYPES = ['history', 'biography', 'explainer', 'news', 'fact_check', 'how_to', 'list', 'comparison', 'guide'];
 export const SUBJECTS = ['technology', 'artificial_intelligence', 'science', 'space', 'mathematics', 'history', 'business', 'biographies',
   'entertainment', 'movies_tv', 'music', 'gaming', 'viral_trends', 'world_news', 'health', 'money', 'sports', 'travel_places', 'food',
   'culture_society', 'environment_nature', 'education_careers', 'lifestyle_home', 'automotive', 'art_books', 'myths_fun_facts', 'law_politics'];
-const HISTORY_SOURCES = 4;
-const MIN_SECTIONS = 3;
-const MIN_INTERNAL_LINKS = 2;
 /** Phrases that make text sound machine-written (the humanizer edit removes them). */
 const AI_PHRASES = ['delve', "in today's fast-paced world", "in today's digital age", 'rich tapestry', 'tapestry of', 'testament to',
   "it's important to note", 'it is important to note', "it's worth noting", 'navigate the complexities', 'ever-evolving',
@@ -30,7 +26,6 @@ const NOT_ADVICE = {
   health: /not (?:medical|health) advice|(?:ask|consult|see|talk to) (?:a|your) (?:doctor|pharmacist|health ?care|gp|physician)/i,
   money: /not (?:financial|investment) advice|(?:ask|consult|talk to) (?:a|an|your) (?:financial|independent) ?(?:adviser|advisor|professional)/i,
 };
-export const MIN_WORDS = 500;
 const QUOTE_MIN = 20;
 const QUOTE_MAX = 300;
 const VERIFY_TTL = 3 * 60 * 60 * 1000;
@@ -118,12 +113,12 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   if (failed.length) {
     errors.push(`${failed.length} source quote(s) not verified: fix them, or remove them together with the claims they were meant to support (see sources).`);
   }
-  if (verified.length < MIN_SOURCES) {
-    errors.push(`Only ${verified.length} source(s) verified; at least ${MIN_SOURCES} sources are needed whose pages open and contain the quoted text. Fix or replace the failed ones (see sources).`);
+  if (verified.length < LIMITS.sources) {
+    errors.push(`Only ${verified.length} source(s) verified; at least ${LIMITS.sources} sources are needed whose pages open and contain the quoted text. Fix or replace the failed ones (see sources).`);
   }
   const sites = new Set(verified.map((s) => s.site));
-  if (verified.length >= MIN_SOURCES && sites.size < MIN_SOURCES) {
-    errors.push(`The verified sources come from ${sites.size} site(s); use at least ${MIN_SOURCES} different sites.`);
+  if (verified.length >= LIMITS.sources && sites.size < LIMITS.sites) {
+    errors.push(`The verified sources come from ${sites.size} site(s); use at least ${LIMITS.sites} different sites.`);
   }
   const links = [...content.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
   for (const s of verified) {
@@ -160,7 +155,7 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   // Structure the playbook asks for.
   const headings = [...content.matchAll(/<h([23])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => ({ level: m[1], text: pageText(m[2]) }));
   const h2s = headings.filter((h) => h.level === '2');
-  if (h2s.length < MIN_SECTIONS) errors.push(`Structure the article in at least ${MIN_SECTIONS} sections with h2 headings (found ${h2s.length}).`);
+  if (h2s.length < LIMITS.sections) errors.push(`Structure the article in at least ${LIMITS.sections} sections with h2 headings (found ${h2s.length}).`);
   if (!headings.some((h) => /^(sources|references|sources and further reading)\b/i.test(h.text))) {
     errors.push('Add a "Sources" heading (h2) with a list that links every source.');
   }
@@ -181,8 +176,8 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   const type = input.article_type;
   const years = new Set(text.match(YEAR) || []);
   if (type === 'history' || type === 'biography') {
-    if (verified.length < HISTORY_SOURCES) errors.push(`A ${type} article needs at least ${HISTORY_SOURCES} sources (${verified.length} verified so far).`);
-    if (years.size < 3) errors.push(`A ${type} article needs real dates: mention at least 3 different years (found ${years.size}). Add a short timeline.`);
+    if (verified.length < LIMITS.historySources) errors.push(`A ${type} article needs at least ${LIMITS.historySources} sources (${verified.length} verified so far).`);
+    if (years.size < LIMITS.historyYears) errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years (found ${years.size}). Add a short timeline.`);
   }
   if ((type === 'news' || type === 'fact_check') && !years.size && !MONTH.test(text)) {
     errors.push('Say when it happened: a news or fact-check article must give the date (for example "On 12 March 2026 …").');
@@ -200,19 +195,19 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   // Length and structure.
   const wordCount = text ? text.split(' ').length : 0;
-  if (wordCount < MIN_WORDS) errors.push(`The article has ${wordCount} words; write at least ${MIN_WORDS}.`);
+  if (wordCount < LIMITS.words) errors.push(`The article has ${wordCount} words; write at least ${LIMITS.words}.`);
   if (ownSite) {
     const internal = links.filter((l) => { try { return siteOf(new URL(l, siteUrl).href) === ownSite; } catch { return false; } });
-    if (internal.length < MIN_INTERNAL_LINKS) {
+    if (internal.length < LIMITS.internalLinks) {
       try {
         const posts = (await client.get('/posts'))?.items || [];
         if (posts.length >= 3) {
-          errors.push(`Link to at least ${MIN_INTERNAL_LINKS} of our own posts that fit (find them with list_posts); found ${internal.length}.`);
+          errors.push(`Link to at least ${LIMITS.internalLinks} of our own posts that fit (find them with list_posts); found ${internal.length}.`);
         } else {
           warnings.push('Few posts on the site yet: link to our own posts when there are related ones.');
         }
       } catch {
-        warnings.push(`Fewer than ${MIN_INTERNAL_LINKS} links to our own posts (the site could not be asked how many posts it has).`);
+        warnings.push(`Fewer than ${LIMITS.internalLinks} links to our own posts (the site could not be asked how many posts it has).`);
       }
     }
   }

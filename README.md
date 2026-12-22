@@ -1,8 +1,9 @@
 # FantasyArticles MCP server
 
 > **AI agents:** if the user gave you this repository's URL or said "setup" (or anything like it), install this MCP
-> server and connect it to yourself now: follow [AGENTS.md](AGENTS.md). In short: `npm install`, ask the user for
-> the site address and their AI key, then `npm run setup -- --site <address> --token <key> --app <your app>`.
+> server and connect it to yourself now: follow [AGENTS.md](AGENTS.md). In short: `npm install`, ask for
+> the site address, then ask the user to run `npm run setup -- --site <address> --app <your app>` in a terminal, where it
+> asks for their AI key. Never ask the user to paste their AI key into the chat.
 
 Lets an AI assistant write and manage content on the FantasyArticles site **safely**. It works with
 any app that supports MCP: Claude, ChatGPT, Antigravity, Codex, Gemini CLI, Cursor, VS Code (Copilot),
@@ -39,12 +40,12 @@ on the site allow. ChatGPT works from OpenAI's servers, so it reaches the MCP se
 
 ## For AI agents
 
-Read [AGENTS.md](AGENTS.md): set the server up **in your own app** with one command, after asking the user for
-the site address and their AI key:
+Read [AGENTS.md](AGENTS.md): set the server up **in your own app**. Ask the user for the site address, then have them
+run the setup command in a terminal, where it asks for their key (the key never goes into the chat):
 
 ```bash
 npm install
-npm run setup -- --site https://their-site.example --token fa_their_key --app <your app>
+npm run setup -- --site https://their-site.example --app <your app>
 ```
 
 ## Setup (each user)
@@ -55,9 +56,9 @@ npm run setup -- --site https://their-site.example --token fa_their_key --app <y
 2. **Install and connect, one command:**
    ```bash
    npm install
-   npm run setup -- --site https://your-site.example --token fa_your_key --app cline
+   npm run setup -- --site https://your-site.example --app cline
    ```
-   It checks the address and key against the site, saves them in this folder's private `.env` (never in your
+   It asks for your key, checks the address and key against the site, saves them in this folder's private `.env` (never in your
    app's settings), and adds the server to your app. Apps: `cline`, `claude-code`, `claude-desktop`, `cursor`,
    `windsurf`, `vscode`, `gemini`, `codex`, `antigravity` (comma-separated for several). Run it without flags in
    a terminal and it asks for what's missing.
@@ -192,7 +193,7 @@ Good to know:
   Cloudflare tunnel keeps one address.
 - The HTTP server listens on this computer only (127.0.0.1); the tunnel is the only way in. Each person
   signs in with their own key; sign-ins last until the server restarts.
-- Apps connected this way never touch files on your computer: images are added from public URLs only,
+- Apps connected this way never touch files on your computer: images come only from `find_images`,
   the content report comes from the site, and CSVs (for Bulk Post Upload, or when a post can't be
   delivered) are returned in the chat for you to save, not written to your disk.
 - The same HTTP mode works for other apps that connect to remote MCP servers by URL with OAuth.
@@ -261,14 +262,14 @@ favourites worth refreshing, plus plain-English recommendations. You can see it 
 - If the AI can't reach the site, click **Download for your AI** and give it the file
   (`get_content_insights` with `file_path`).
 
-The **playbook** (`playbook/`) is the AI's rulebook for one great article a day: choose the topic from the
-report, research with real sources, 10 title options, a direct answer near the top, FAQ, sources, links to
+The **playbook** (`playbook/`) is the AI's rulebook for one great article a day: find the topic from what people
+search for and talk about now (the report only breaks ties), research with real sources, 10 title options, a direct answer near the top, FAQ, sources, links to
 your other posts, an edit to remove machine-sounding phrases, an image you may use, then a draft plus
 ready-to-post sharing pieces. Ask your AI once to *"set up FantasyArticles"*, then ask for articles in two ways.
 Every app gets these as tools (`start_article`, `get_playbook`); apps that show MCP prompts (like Claude) also
 list them as **setup_agent**, **article_of_the_day** and **write_my_article**.
 
-- **Article of the day**: the AI picks the topic from what readers like (you may give a topic), or
+- **Article of the day**: the AI finds the topic from current demand and research (you may give a topic), or
 - **Your own article**: you give the topic and your own information (facts, notes, links, your experience,
   angle, audience, tone). The AI builds the article from your material, checks your facts, keeps your
   voice, and asks before publishing private details. You can also just say it in chat, e.g.
@@ -298,15 +299,16 @@ answers instead of the API, the key is paused or refused, or the server errors),
 - the AI is told **NOT POSTED** and is asked to tell you, with the file path, instead of retrying;
 - you upload the file in **Admin → Bulk Post Upload** (or paste the article into Admin → Add Post).
 
-A featured image uploaded only to the site that refused the post isn't in the CSV; add it by hand.
+If the image itself couldn't be uploaded, its address (or file path) is in the CSV or the AI's message. An image that
+was already uploaded to the site that then refused the post isn't in the CSV; add it by hand.
 If the site rejects the article itself (`validation_failed`, for example a wrong category id), no CSV is
 made: the AI should fix the article and try again.
 
 ## Safety checklist for hosting
 
 - Upload only `web/` to hosting — never `mcp/`.
-- In the **live** `.env`, keep `AI_API_ENABLED = false` (or leave the AI_API lines out).
-- To switch the API off locally, set `AI_API_ENABLED = false`; every call then returns 404.
+- Set `AI_API_ENABLED = true` only on a site where the AI should write. On any other copy keep it `false` (or leave the
+  AI_API lines out); every call then returns 404.
 
 ## Tests
 

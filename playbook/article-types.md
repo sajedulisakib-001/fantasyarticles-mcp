@@ -76,7 +76,7 @@ A versus B.
 
 - Compare on the same points for both (a table helps). Say who each option suits.
 - You haven't tested products yourself: never claim "we tested" or "in our experience". Base it on specs and
-  sources, and say so.
+  sources, and say so. The user's own experience needs no source, but the article must say it is theirs.
 
 ## Guide (`guide`)
 

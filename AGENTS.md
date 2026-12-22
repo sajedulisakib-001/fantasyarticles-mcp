@@ -10,13 +10,14 @@ at telling the user what to do.
 1. **Get the code** (skip if you are already inside this folder):
    `git clone https://github.com/sajedulisakib-001/fantasyarticles-mcp.git` and `cd fantasyarticles-mcp`
 2. **Install:** `npm install` (Node.js 20 or newer).
-3. **Ask the user for two things**, unless they already gave them. Never invent or guess them:
-   - the **site address**, for example `https://their-site.example`;
-   - their **AI key**, from the site: Admin → My AI keys → Create a new key (it's shown once).
-4. **Run the setup for yourself:**
+3. **Ask the user for the site address**, for example `https://their-site.example`, unless they already gave it,
+   and to have their **AI key** ready, from the site: Admin → My AI keys → Create a new key (it's shown once).
+   Never invent or guess either. Never ask the user to paste their AI key into the chat.
+4. **Ask the user to run the setup** in a terminal in this folder, and to tell you when it's done. Give them the exact
+   command with the address and your app filled in; it asks for the key there. This one step is theirs, because of the key:
 
    ```bash
-   npm run setup -- --site <site address> --token <their key> --app <your app>
+   npm run setup -- --site <site address> --app <your app>
    ```
 
    `<your app>` is the app you are running in:
