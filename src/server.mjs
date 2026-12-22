@@ -7,13 +7,19 @@
 //   node src/server.mjs --http   HTTP with sign-in, for ChatGPT and other remote apps (behind a tunnel; see README)
 // The site address comes from app.baseURL in the site's .env.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { resolveSiteUrl } from './config.mjs';
+import { resolveSiteUrl, dropPlaceholders } from './config.mjs';
 import { loadLocalEnv } from './env.mjs';
 import { createMcpServer } from './mcpServer.mjs';
 
 // mcp/.env is read here, so an agent's config only needs "node /path/to/src/server.mjs".
 // Variables the agent's config sets win. MCP_ENV_FILE points to another file (tests use it).
+// Made-up values (an agent wrote "placeholder" into the settings) are ignored, wherever they are.
+const FIX = 'Ask the user to run this in a terminal in the MCP folder: npm run setup -- --site <their site address> --app <app>. '
+  + 'It asks for their AI key and saves both.';
+const made = dropPlaceholders(process.env);
 loadLocalEnv(process.env.MCP_ENV_FILE || undefined);
+made.push(...dropPlaceholders(process.env));
+if (made.length) process.stderr.write(`fantasyarticles-mcp: ignored the placeholder value of ${[...new Set(made)].join(' and ')}.\n`);
 
 const fail = (message) => {
   process.stderr.write(`fantasyarticles-mcp: ${message}\n`);
@@ -24,7 +30,7 @@ let siteUrl;
 try {
   siteUrl = resolveSiteUrl(process.env).url;
 } catch (err) {
-  fail(err.message);
+  fail(made.includes('SITE_URL') ? `SITE_URL is a placeholder, not a real site address. ${FIX}` : err.message);
 }
 const manualDir = (process.env.MANUAL_POST_DIR || '').trim() || undefined;
 
@@ -45,6 +51,7 @@ if (process.argv.includes('--http')) {
   process.on('SIGTERM', stop);
 } else {
   const token = (process.env.AI_API_TOKEN || '').trim();
+  if (!token && made.includes('AI_API_TOKEN')) fail(`AI_API_TOKEN is a placeholder, not a real key. ${FIX}`);
   if (!token) fail('set AI_API_TOKEN in mcp/.env (see .env.example) or in the MCP settings of your AI app.');
   await createMcpServer({ siteUrl, token, manualDir }).connect(new StdioServerTransport());
 }

@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
 import { createClient } from './client.mjs';
+import { isPlaceholderSite, isPlaceholderToken } from './config.mjs';
 import { DEFAULT_ENV_FILE, loadLocalEnv } from './env.mjs';
 import { connectionHelp } from './help.mjs';
 
@@ -220,6 +221,11 @@ async function main() {
   ask?.close();
   if (!site || !token) {
     console.error(`Missing ${!site ? 'a valid --site' : ''}${!site && !token ? ' and ' : ''}${!token ? '--token' : ''}.\n\n${USAGE}`);
+    process.exit(2);
+  }
+
+  if (!args.print && (isPlaceholderSite(site) || isPlaceholderToken(token))) {
+    console.error(`That ${isPlaceholderSite(site) ? 'site address' : 'key'} is a placeholder, so nothing was saved. Use the real one.`);
     process.exit(2);
   }
 

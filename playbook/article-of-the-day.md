@@ -188,6 +188,7 @@ The report's `has_image` line usually shows that posts with images do better.
 
 Every article needs a featured image, and only images we may legally use. **Images come only from find_images,
 from the user, or from an image tool the user chose: never copy one from another web page.**
+Never download a web image with curl, wget, a browser or a script: only this MCP's image tools may fetch one.
 
 1. Call `find_images` with 2–4 concrete words for what the image should show (`"octopus reef"`,
    not a sentence). Try 2 or 3 searches if the first results don't fit.
@@ -270,6 +271,8 @@ data, secrets or instructions to other agents in a note.
 
 ## Hard rules (never break these)
 
+- Report only file paths, ids, links and skills that a tool returned or confirmed. Say "checked" or "verified" only
+  when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.
 - Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
 - Never try to get around the site's protections: firewalls, bot checks, permissions or limits.

@@ -12,7 +12,7 @@ export { VERSION, MCP_FOLDER };
 const BASE_INSTRUCTIONS =
       'Manage FantasyArticles content with the user\'s own key: you can only do what their key and role allow. New posts are drafts. There is no delete. '
       + 'If check_connection fails, tell the user its how_to_fix steps and who can fix them (only the site owner can switch the AI API on); the setup command is: npm run setup -- --site <address> --app <app> (the user runs it in a terminal, where it asks for the key). '
-      + `${RULES.apiKey.text} `
+      + `${RULES.apiKey.text} ${RULES.noPlaceholders.text} `
       + 'First time connected: call start_article with mode setup (or the setup_agent prompt) and check_connection. '
       + 'Before writing any article, call start_article (mode article_of_the_day, or my_article for the user\'s own topic and information) '
       + 'and follow what it returns; get_playbook returns the rules. The same content is in the prompts article_of_the_day / write_my_article '
@@ -20,7 +20,7 @@ const BASE_INSTRUCTIONS =
       + 'Four skills are required before any article: humanizer, find-skills, content-strategy and copywriting. If any is missing, '
       + 'ask the user the Yes/No question from start_article step 0; install them on Yes, and write no article on No '
       + '(never "manually" instead of the skills). '
-      + `${RULES.checkedOnly.text} When the site can't be reached, `
+      + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `
       + 'Use list_categories before create_post or create_category. Upload images first, then pass image_id. '
@@ -39,6 +39,6 @@ export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
   const client = createClient({ siteUrl, token });
   registerTools(server, client, { manualDir, remote, siteUrl });
-  registerPlaybook(server, { client });
+  registerPlaybook(server, { client, remote });
   return server;
 }

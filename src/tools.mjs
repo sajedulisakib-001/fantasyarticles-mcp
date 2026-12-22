@@ -11,7 +11,7 @@ import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, kep
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
 import { LIMITS } from './rules.mjs';
-import { VERSION, UPDATE_CHECK } from './update.mjs';
+import { VERSION, UPDATE_CHECK, restartNotice } from './update.mjs';
 
 /** Post fields with the content reduced to the article (never a whole web page). */
 const withArticle = (a) => (typeof a.content === 'string' ? { ...a, content: articleHtml(a.content) } : a);
@@ -468,6 +468,12 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     return ok(await client.post('/insights/notes', body));
   }));
 
+  /** The version and, when the files changed after the start, the restart notice. */
+  const mcpInfo = () => {
+    const notice = restartNotice();
+    return { version: VERSION, update_check: UPDATE_CHECK, restart_needed: Boolean(notice), ...(notice ? { restart: notice } : {}) };
+  };
+
   server.registerTool('check_connection', {
     title: 'Check the connection',
     description: 'Check that this MCP server can reach the site with its key: who the key acts as, what it may do, which '
@@ -487,7 +493,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         permissions: perms,
         allow_publish: !!d.allow_publish,
         missing_for_article_of_the_day: missing,
-        ...(remote ? {} : { mcp: { version: VERSION, update_check: UPDATE_CHECK } }),
+        ...(remote ? {} : { mcp: mcpInfo() }),
         next_step: missing.length
           ? 'Ask the user to tick these on the key in Admin → My AI keys → Edit (their role in Users → Roles & Permissions must allow them).'
           : 'Ready. Read fantasyarticles://playbook or run the article_of_the_day prompt.',
@@ -496,6 +502,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       const code = err instanceof ApiError ? err.code : 'error';
       return ok({
         connected: false,
+        ...(remote ? {} : { mcp: mcpInfo() }),
         reason: `${code}: ${err.message}`,
         how_to_fix: connectionHelp(code),
         meanwhile: 'You can still write: create_post saves the article as a CSV file that the user uploads in Admin → Bulk Post Upload.',

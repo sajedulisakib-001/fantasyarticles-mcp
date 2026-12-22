@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { newArticleId } from './session.mjs';
+import { restartNotice } from './update.mjs';
 import { REQUIRED_SKILLS_QUESTION } from './skills.mjs';
 import { RULES, LIMITS } from './rules.mjs';
 
@@ -74,7 +75,7 @@ function checklist(firstStep) {
     '4. WRITE: follow the playbook below (HTML fragment, hook, direct answer in the first 100 words, question-style h2s, FAQ, '
       + 'a Sources list that links every source, 2–4 links to our posts).',
     '5. IMAGE: find_images with 2–4 concrete words; pick the image that truly shows the subject; upload_image with its image_ref '
-      + `and alt text. ${RULES.images.text} `
+      + `and alt text. ${RULES.images.text} ${RULES.imageDownload.text} `
       + '(Apps on the user\'s computer may also use the user\'s own or a generated image: '
       + 'upload_image with file_path and credit.)',
     '6. CATEGORY: list_categories and choose the best fit. If none fits, create_category (as a subcategory of the closest '
@@ -87,7 +88,7 @@ function checklist(firstStep) {
       + 'create_post saves a CSV for Bulk Post Upload. '
       + RULES.checkedOnly.text,
     '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the sources, the image and its credit, the skills used, and the '
-      + 'sharing pieces from step 10 of the playbook.',
+      + `sharing pieces from step 10 of the playbook. ${RULES.reportOnly.text}`,
   ].join('\n');
 }
 
@@ -158,10 +159,11 @@ async function reportSummary(client, langId) {
 }
 
 /** The text that starts an article: its id, the report summary, then the checklist and rules. */
-async function startText(mode, args, client) {
+async function startText(mode, args, client, remote) {
   const body = mode === 'my_article' ? myArticleText(args) : articleOfTheDayText(args);
   const id = newArticleId(mode);
-  return `ARTICLE ID: ${id} (pass it to check_article as article_id; without it the article can't be saved)\n\n`
+  const notice = remote ? null : restartNotice();
+  return `${notice ? `${notice}\n\n` : ''}ARTICLE ID: ${id} (pass it to check_article as article_id; without it the article can't be saved)\n\n`
     + `${await reportSummary(client, args.langId)}\n\n${body}`;
 }
 
@@ -169,7 +171,7 @@ const textResult = (text) => ({ content: [{ type: 'text', text }] });
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 /** @param {import('@modelcontextprotocol/sdk/server/mcp.js').McpServer} server */
-export function registerPlaybook(server, { client } = {}) {
+export function registerPlaybook(server, { client, remote = false } = {}) {
   for (const doc of DOCS) {
     const mimeType = doc.mimeType || 'text/markdown';
     server.registerResource(doc.name, doc.uri, { title: doc.title, description: doc.description, mimeType },
@@ -183,7 +185,7 @@ export function registerPlaybook(server, { client } = {}) {
       topic: z.string().max(300).optional().describe('Optional topic. Leave empty and the agent finds one from current demand and research.'),
       lang_id: z.string().regex(/^\d+$/).optional().describe('Optional language id; defaults to the site language.'),
     },
-  }, async ({ topic, lang_id: langId }) => ({ messages: [message(await startText('article_of_the_day', { topic, langId }, client))] }));
+  }, async ({ topic, lang_id: langId }) => ({ messages: [message(await startText('article_of_the_day', { topic, langId }, client, remote))] }));
 
   server.registerPrompt('write_my_article', {
     title: 'Write my article',
@@ -198,7 +200,7 @@ export function registerPlaybook(server, { client } = {}) {
       lang_id: z.string().regex(/^\d+$/).optional().describe('Optional language id; defaults to the site language.'),
     },
   }, async ({ topic, info, angle, audience, tone, lang_id: langId }) => ({
-    messages: [message(await startText('my_article', { topic, info, angle, audience, tone, langId }, client))],
+    messages: [message(await startText('my_article', { topic, info, angle, audience, tone, langId }, client, remote))],
   }));
 
   server.registerPrompt('setup_agent', {
@@ -239,10 +241,10 @@ export function registerPlaybook(server, { client } = {}) {
   }, async ({ mode, topic, info, angle, audience, tone, lang_id }) => {
     const langId = lang_id ? String(lang_id) : undefined;
     if (mode === 'setup') return textResult(setupText());
-    if (mode === 'article_of_the_day') return textResult(await startText(mode, { topic, langId }, client));
+    if (mode === 'article_of_the_day') return textResult(await startText(mode, { topic, langId }, client, remote));
     if (!topic || !topic.trim()) {
       return { isError: true, content: [{ type: 'text', text: 'validation_failed: my_article needs a topic: ask the user what the article is about.' }] };
     }
-    return textResult(await startText(mode, { topic, info, angle, audience, tone, langId }, client));
+    return textResult(await startText(mode, { topic, info, angle, audience, tone, langId }, client, remote));
   });
 }

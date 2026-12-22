@@ -52,6 +52,18 @@ export const RULES = {
     text: 'Images come only from find_images, from the user, or from an image tool the user chose: never copy one from another web page.',
     in: ['checklist', 'playbook/article-of-the-day.md'],
   },
+  imageDownload: {
+    text: 'Never download a web image with curl, wget, a browser or a script: only this MCP\'s image tools may fetch one.',
+    in: ['checklist', 'playbook/article-of-the-day.md'],
+  },
+  reportOnly: {
+    text: 'Report only file paths, ids, links and skills that a tool returned or confirmed.',
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/your-article.md'],
+  },
+  noPlaceholders: {
+    text: 'Never put placeholder values, the site address or the key in an app\'s MCP settings: npm run setup saves them.',
+    in: ['instructions', 'AGENTS.md'],
+  },
   checkedOnly: {
     text: 'Never give the user article text to publish by hand unless check_article passed it.',
     in: ['instructions', 'checklist', 'playbook/article-of-the-day.md'],

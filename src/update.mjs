@@ -1,5 +1,6 @@
 // Keeping the MCP up to date: the version, the folder it runs from, and the once-per-session update rule.
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -17,3 +18,24 @@ export const UPDATE_RULE = 'Once per session, before your first task, check GitH
   + 'the MCP server (or reload MCP servers in their app) before you go on: the new rules apply only after the restart. '
   + 'If it fails (local changes, no git, offline) or you can\'t run commands, tell the user in one line and go on. '
   + 'Never use git reset --hard or anything else that discards the user\'s changes. ';
+
+/** A fingerprint of the server's code on disk (the playbook files are read fresh each time, so they don't count). */
+export function codeFingerprint(folder = MCP_FOLDER) {
+  const hash = createHash('sha256').update(readFileSync(join(folder, 'package.json')));
+  for (const f of readdirSync(join(folder, 'src')).filter((x) => x.endsWith('.mjs')).sort()) {
+    hash.update(f).update(readFileSync(join(folder, 'src', f)));
+  }
+  return hash.digest('hex');
+}
+
+const LOADED = codeFingerprint();
+
+/** What to tell the agent when the code on disk is newer than the running server, or null. */
+export function restartNotice({ loaded = LOADED, folder = MCP_FOLDER } = {}) {
+  try {
+    if (codeFingerprint(folder) === loaded) return null;
+  } catch { /* the files are being replaced right now: that is an update too */ }
+  return 'RESTART NEEDED: the MCP server\'s files changed after it started, so it still runs the old code and old rules. '
+    + `Run npm install --prefix "${folder}", then ask the user to restart the MCP server (or reload MCP servers in their app), `
+    + 'and start the article only after that.';
+}

@@ -5,6 +5,34 @@ import { fileURLToPath } from 'node:url';
 
 export const DEFAULT_SITE_ENV_FILE = fileURLToPath(new URL('../../web/.env', import.meta.url));
 
+/** True for a made-up site address such as https://placeholder.example or https://your-site.com. */
+export function isPlaceholderSite(value) {
+  let host;
+  try {
+    host = new URL(String(value ?? '').trim()).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return /(^|\.)example(\.(com|org|net))?$|\.invalid$|placeholder|your-?site|their-?site/.test(host);
+}
+
+/** True for a made-up key such as "your_key_here", "<token>" or "placeholder". */
+export function isPlaceholderToken(value) {
+  return /placeholder|(your|their)[ _-]*(ai|api)?[ _-]*(key|token)|change[ _-]?me|^<.*>$|^\$\{.*\}$|^x{3,}$|^(token|key|todo|none|null|undefined)$/i
+    .test(String(value ?? '').trim());
+}
+
+/**
+ * Removes made-up SITE_URL and AI_API_TOKEN values that an app's MCP settings pass in, so the real ones saved
+ * by npm run setup are used instead. Returns the names it removed.
+ */
+export function dropPlaceholders(env) {
+  const dropped = [];
+  if (isPlaceholderSite(env.SITE_URL)) { delete env.SITE_URL; dropped.push('SITE_URL'); }
+  if (isPlaceholderToken(env.AI_API_TOKEN)) { delete env.AI_API_TOKEN; dropped.push('AI_API_TOKEN'); }
+  return dropped;
+}
+
 function cleanUrl(value) {
   const v = String(value ?? '').trim();
   if (!/^https?:\/\/[^\s/]+/i.test(v)) return null;

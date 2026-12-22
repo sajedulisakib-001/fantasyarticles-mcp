@@ -61,6 +61,8 @@ their personality into generic text.
 
 ## 6. Hand over
 
+Report only file paths, ids, links and skills that a tool returned or confirmed.
+
 Tell the user:
 
 - the post id and title (or the CSV path, if the answer was NOT POSTED);
