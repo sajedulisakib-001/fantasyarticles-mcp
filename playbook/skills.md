@@ -107,7 +107,7 @@ If no optional skill fits, write the article with the required skills and the pl
 | Long, cited background research on a complex topic | deep-research | Optional extra on top of the MCP's own research tools. Paid: `GEMINI_API_KEY`, about $2 to $5 and 2 to 10 minutes per report. |
 | Science, health or data articles: papers, statistics, datasets | claude-scientific-skills | Install or use only the sub-skills the article needs. Never use **autoskill** (it watches the screen). **research-lookup** sends queries to outside services: ask first. Some parts need API keys. |
 | AI and machine-learning topics (models, training, benchmarks) | ai-research-skills | For technical accuracy on AI articles. Engineering-heavy: use it to check facts, not to pad the article. |
-| A generated featured image | imagegen | Paid: `OPENAI_API_KEY`. Written for Codex, so paths need adapting. |
+| A generated illustration | imagegen | A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or documentary photo. Paid: `OPENAI_API_KEY`. Written for Codex, so paths need adapting. |
 | Sharing posts for each platform | social-content | Free. Drafts only, the user posts. |
 | LinkedIn posts in the user's personal voice | social-media-skills | Builds a voice profile first. Best when the user promotes articles on LinkedIn. |
 | SEO check of an article or the site | claude-seo | Large bundle. Best for an occasional audit, not every article. |

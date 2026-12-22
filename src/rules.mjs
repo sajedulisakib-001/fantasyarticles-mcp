@@ -60,7 +60,7 @@ export const RULES = {
   },
   paid: {
     text: 'Ask the user before anything that costs money, every time.',
-    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/skills.md'],
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/skills.md', 'playbook/images.md'],
   },
   effort: {
     text: 'The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as much as possible, start with effort "maximum" or min_sources.',
@@ -76,11 +76,19 @@ export const RULES = {
   },
   images: {
     text: 'Images come only from find_images, from the user, or from an image tool the user chose: never copy one from another web page.',
-    in: ['checklist', 'playbook/article-of-the-day.md'],
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
+  },
+  imageLook: {
+    text: 'Look at every image before you use it: right subject, right place and time, no watermark; if you are not sure, choose another.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
+  },
+  generatedImages: {
+    text: 'A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or documentary photo.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md', 'playbook/skills.md'],
   },
   imageDownload: {
     text: 'Never download a web image with curl, wget, a browser or a script: only this MCP\'s image tools may fetch one.',
-    in: ['checklist', 'playbook/article-of-the-day.md'],
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
   },
   reportOnly: {
     text: 'Report only file paths, ids, links and skills that a tool returned or confirmed.',

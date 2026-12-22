@@ -42,11 +42,15 @@ function field(value) {
   return out + '"';
 }
 
+/** Optional 15th column: addresses of images inside the content, which the site downloads and hosts itself. */
+export const CONTENT_IMAGES_COLUMN = 'content_image_urls';
+
 /** @param {Array<Record<string, unknown>>} rows */
 export function toCsv(rows) {
-  const lines = [CSV_COLUMNS.join(',')];
+  const columns = rows.some((r) => r[CONTENT_IMAGES_COLUMN]) ? [...CSV_COLUMNS, CONTENT_IMAGES_COLUMN] : CSV_COLUMNS;
+  const lines = [columns.join(',')];
   for (const row of rows) {
-    lines.push(CSV_COLUMNS.map((col) => {
+    lines.push(columns.map((col) => {
       let v = row[col];
       if (Array.isArray(v)) v = v.join(',');
       if (typeof v === 'string' && looksLikeFormula(v)) v = `'${v}`;
@@ -73,6 +77,7 @@ export function postToRow(post) {
     meta_title: post.meta_title ?? '',
     meta_description: post.meta_description ?? '',
     meta_keywords: post.meta_keywords ?? '',
+    ...(post.content_image_urls?.length ? { [CONTENT_IMAGES_COLUMN]: post.content_image_urls.join(' ') } : {}),
   };
 }
 
@@ -122,6 +127,9 @@ export function notPostedMessage(err, file, post, csvText) {
     lines.push('', `The featured image is on this computer (${post.image_file}): add it to the post by hand after uploading.`);
   } else if (post?.image_id) {
     lines.push('', 'The featured image is not in the CSV (it is only on the site that refused the post): add the image by hand after uploading.');
+  }
+  if (post?.content_image_urls?.length) {
+    lines.push('', `The CSV also lists the ${post.content_image_urls.length} image(s) inside the article (column content_image_urls): site version 3.2.0 or newer copies them to the site.`);
   }
   lines.push('', 'Note: the CSV uses language id 1 and the same category id; change them in Admin if they differ on that site.');
   lines.push('Do not retry this call in a loop — tell the user what happened and where the file is.');

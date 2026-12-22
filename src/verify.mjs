@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
-import { creditFor } from './images.mjs';
+import { creditFor, imageInfo, imageByUrl } from './images.mjs';
 import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
 import { checkNumbers } from './numbers.mjs';
 import { sourceClass, countingSources, isStrong, qualityScore } from './quality.mjs';
@@ -166,14 +166,44 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     if (!credit) errors.push(`Image ${input.image_id} was not uploaded with upload_image in this session, so its licence and credit are unknown. Use find_images + upload_image.`);
   }
 
+  // Images inside the article, and what the agent saw in each image.
+  const inside = [];
+  for (const [tag] of content.matchAll(/<img\b[^>]*>/gi)) {
+    const src = (tag.match(/\bsrc\s*=\s*["']([^"']*)["']/i)?.[1] || '').replace(/&amp;/g, '&');
+    const alt = tag.match(/\balt\s*=\s*"([^"]*)"|\balt\s*=\s*'([^']*)'/i);
+    const img = imageByUrl(src);
+    if (!img) { errors.push(`The image ${src || '(no address)'} was not uploaded with upload_image: use the html that upload_image returns, never a direct web link.`); continue; }
+    if (((alt?.[1] ?? alt?.[2]) || '').trim().length < 5) errors.push(`Image ${img.id} in the article needs alt text that says what it shows.`);
+    if (inside.some((i) => i.id === img.id)) errors.push(`Image ${img.id} is in the article twice.`);
+    else inside.push(img);
+    const figure = [...content.matchAll(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi)].map((m) => m[0]).find((f) => f.includes(tag));
+    const caption = figure ? pageText(figure.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1] || '') : '';
+    const text = pageText(creditFor(img.id)?.line || '');
+    if (!text || !normalizeText(caption).includes(normalizeText(text))) errors.push(`Image ${img.id} needs its caption with the credit: use the html that upload_image returned (${text}).`);
+  }
+  const featured = credit ? imageInfo(input.image_id) : null;
+  if (featured && inside.some((i) => i.id === featured.id)) errors.push('The featured image is already shown at the top of the post: use a different image inside the article.');
+  const used = [featured, ...inside].filter((i, n, all) => i && all.findIndex((x) => x?.id === i.id) === n);
+  if (used.length < targets.imagesMin) errors.push(`The article has ${used.length} image(s); use at least ${targets.imagesMin}: the featured image and ${targets.imagesMin - 1} or more inside the article.`);
+  if (used.length > targets.imagesMax) warnings.push(`${used.length} images: more than ${targets.imagesMax} slows the page. Keep the ones that explain something.`);
+  const seen = new Map((input.images_checked || []).map((c) => [String(c.image_id), c.shows]));
+  for (const i of used) {
+    if (!i.viewed) errors.push(`You have not looked at image ${i.id}: open it with fetch_image, make sure it shows the right subject, place and time, then upload it again.`);
+    else if (!seen.has(i.id)) errors.push(`Say what image ${i.id} shows in images_checked, after looking at it.`);
+    if (i.width && i.width < 600) errors.push(`Image ${i.id} is only ${i.width} pixels wide: use one of at least 600 (1200 is better).`);
+    if (i.generated && (STRONG_TYPES.includes(input.article_type) || ['news', 'fact_check'].includes(input.article_type) || ['history', 'world_news', 'biographies'].includes(input.subject))) {
+      errors.push(`Image ${i.id} is AI-generated: history, biography, news and fact-check articles use real pictures only.`);
+    }
+  }
+
   // Skills: the required ones are installed, and the humanizer was run on the draft.
   const missing = missingRequiredSkills(input.required_skills_installed);
   if (missing.length) {
     errors.push(`Required skills not installed: ${missing.join(', ')}. Ask the user the Yes/No question from start_article step 0, `
       + 'install them on Yes and list all four in required_skills_installed. On No, write no article.');
   }
-  const used = (input.skills_used || []).map((s) => skillName(s?.name)).filter(Boolean);
-  if (!used.includes('humanizer')) {
+  const skills = (input.skills_used || []).map((s) => skillName(s?.name)).filter(Boolean);
+  if (!skills.includes('humanizer')) {
     errors.push('Run the humanizer skill on the final draft and list it in skills_used (name and purpose), with every other skill you used.');
   }
 
@@ -257,7 +287,7 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   }
 
   // Quality score: the benchmark uses the same one.
-  const quality = qualityScore({ sources: counting, sites: sites.size, targets, receipts, numbers, text, content, machinePhrases: hits.length });
+  const quality = qualityScore({ sources: counting, sites: sites.size, targets, receipts, numbers, text, content, machinePhrases: hits.length, images: used });
   if (quality.total < quality.needed) {
     errors.push(`Quality score ${quality.total} of 100; at least ${quality.needed} is needed. To raise it: ${quality.improve.slice(0, 3).join('; ')}.`);
   }

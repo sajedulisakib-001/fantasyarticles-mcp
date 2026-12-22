@@ -14,10 +14,10 @@ Windsurf and others.
 | List, search and read posts (site language by default; other languages on request) | Delete anything (there is no delete tool or API route) |
 | Create posts — saved as **drafts** for you to publish, **only after the article passed `check_article`** | Publish, unless its key has "Publish posts" (and, without "Manage all posts", your approval setting still applies) |
 | Edit a post's title, text, summary, category, tags, image, SEO fields | Change the author, post format or schedule |
-| Find openly licensed images (`find_images`) and upload them with their credit; or your own / a generated image (local apps) | Use any other web image, or fetch URLs on your machine or private network |
+| Find openly licensed images, look at them, edit them (crop, light, title) and use several per post, with their credit; or your own / a generated image (local apps) | Use any other web image, or fetch URLs on your machine or private network |
 | List, create and rename categories; list and create tags | Move or delete categories |
 | Read recent comments (without commenters' email/IP) | Touch users, settings, payments, themes, pages, ads |
-| Export posts to a CSV for the live site's **Bulk Post Upload** | Write anything except new `.csv` files |
+| Export posts to a CSV for the live site's **Bulk Post Upload** | Write anything except new `.csv` files and new images in the `fantasyarticles-images` folder |
 | Read the shared content report and the article playbook | Change the report (only super admins' keys may add notes) |
 
 Each key belongs to one user and only allows what was ticked on it in **Admin → My AI keys** *and* what that user's role
@@ -213,9 +213,10 @@ The AI can't save an article until the server has checked it (`check_article`):
 
 - **Real sources:** at least 5 sources from 4 different sites (8 from 6 when you ask for maximum effort). The server opens each page and looks for the
   sentence the AI quotes from it, so made-up facts and links fail. Every source must be linked in the article.
-- **A licensed image:** the featured image must come from `find_images` (Openverse: CC0, public domain,
+- **Licensed images, several per post:** at least 2 images (4 at maximum effort), each opened and looked at by the AI. They must come from `find_images` (Openverse: CC0, public domain,
   CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
-  credit. The credit (title, creator, licence) is saved as the image caption and added under the article.
+  credit. The credit (title, creator, licence) is saved as the image caption and added under the article
+  or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) must be installed,
   and the AI must list the skills it used, including the humanizer on the final draft.
 - **Real research:** the AI must look things up in several kinds of places (trends, encyclopaedia, papers, books, archives,
@@ -234,6 +235,13 @@ The AI can't save an article until the server has checked it (`check_article`):
 It returns a `verification_id`; `create_post` refuses anything without one, and any change to the article
 needs a new check. Pages that only show their text with JavaScript can't be checked: the AI must use another
 source for that fact.
+
+### Image tools
+
+The built-in editor needs no screen, no Python and no account, on Windows, macOS and Linux (x64 or ARM). During setup the AI
+also offers other tools, and you choose: Canva or another online editor, a desktop editor such as GIMP (needs a screen), or
+image generation with your own key. See `playbook/images.md`. Images inside an article reach the site directly; when the site
+is offline they go into the CSV (column `content_image_urls`, site version 3.2.0 or newer).
 
 ### Research sources
 

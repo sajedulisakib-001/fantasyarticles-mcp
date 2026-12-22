@@ -7,7 +7,9 @@ import { ApiError } from './client.mjs';
 import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage, postCsvText } from './manual.mjs';
 import { articleHtml } from './html.mjs';
 import { connectionHelp } from './help.mjs';
-import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, keptImage } from './images.mjs';
+import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, keptImage, imageByUrl, figureHtml, fileOrigin } from './images.mjs';
+import { previewOf } from './imageEdit.mjs';
+import { machineInfo } from './machine.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
 import { LIMITS } from './rules.mjs';
@@ -110,18 +112,41 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     return body;
   };
 
-  const keptResult = (id, credit, err) => ({
+  /** The upload result, with the HTML for using the image inside the article. */
+  const uploaded = (data, a, credit) => ({ ...data, credit: credit.text,
+    ...(data.url_big ? { html: figureHtml(data.url_big, a.alt, a.caption, credit) } : {}),
+    next_step: 'Featured image: pass this id as image_id. Inside the article: paste html exactly. Tell check_article what each image shows (images_checked).' });
+
+  const keptResult = (id, a, credit, url, err) => ({
     id, offline: true, credit: credit.text,
+    ...(url ? { html: figureHtml(url, a.alt, a.caption, credit) }
+      : { inside_the_article: 'Not possible for a local or edited file while the site is offline: use it as the featured image, or upload the original by image_ref.' }),
     note: `The site did not take the image (${err.code}), so it is kept on this computer under this temporary id. `
       + 'Use it as image_id with check_article and create_post as usual: create_post uploads the image if the site is back, '
       + 'or puts its address in the CSV for Bulk Post Upload.',
   });
 
-  /** Uploads a kept image now and returns the site's real image id. */
+  const urlsOf = (d) => [d.url_big, d.url_mid, d.url_small].filter(Boolean);
+  /** Kept images shown inside this content: [{ url, image }]. */
+  const keptInside = (content) => [...String(content || '').matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gi)]
+    .map((m) => m[1]).filter((u, i, all) => all.indexOf(u) === i)
+    .map((src) => { const url = src.replace(/&amp;/g, '&'); return { src, url, image: keptImage(imageByUrl(url)?.id) }; }).filter((x) => x.image?.url);
+
+  /** Uploads kept images that are inside the content and puts the site's own addresses in. */
+  const hostInside = async (content) => {
+    let out = content;
+    for (const k of keptInside(content)) {
+      const data = await uploadKept(k.image);
+      if (data.url_big) out = out.replaceAll(`src="${k.src}"`, `src="${data.url_big}"`);
+    }
+    return out;
+  };
+
+  /** Uploads a kept image now and returns the site's answer (id and addresses). */
   const uploadKept = async (k) => {
     const data = k.url ? await client.post('/images', { url: k.url, alt: k.alt }) : await client.upload(k.path, k.alt);
-    rememberCredit(data.id, k.credit);
-    return data.id;
+    rememberCredit(data.id, k.credit, { ...k.info, urls: urlsOf(data) });
+    return data;
   };
   const gateFail = (reason) => fail(`validation_failed: ${reason} Run check_article on the final article (title, content, image_id, sources, skills) and pass the verification_id it returns.`);
 
@@ -153,7 +178,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     description: 'Required before create_post (and before update_post changes content). Opens every source page and checks that '
       + `your quote really appears there, that enough sources (at least ${LIMITS.sources} from ${LIMITS.sites} different sites) are verified, opened with read_source and linked in the article, that every number is on a source page, `
       + 'that the research receipts are enough, '
-      + 'that the featured image came from upload_image (licence and credit known), that the 4 required skills are installed '
+      + 'that every image came from upload_image (licence and credit known) and was looked at, that the 4 required skills are installed '
       + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type ' + `(history and biography: real dates; news: the date; `
       + 'fact check: a verdict; health and money: not-advice line), and that the site has no post with the same title. '
       + `Gives a quality score (at least ${LIMITS.score} of 100 is needed) and returns errors to fix, or a verification_id. `
@@ -165,6 +190,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       subject: z.enum(SUBJECTS).describe('The subject area (get_playbook part "subjects")'),
       content: z.string().min(1).describe('The final article HTML exactly as you will save it'),
       image_id: id.optional().describe('Featured image id from upload_image'),
+      images_checked: z.array(z.object({ image_id: id, shows: z.string().min(15).max(400).describe('What you saw when you looked at it, and why it is right for this article (subject, place, time)') })).max(10).optional()
+        .describe('One entry for the featured image and for every image inside the article, after looking at each with fetch_image'),
       sources: z.array(z.object({
         url: z.string().url().describe('The page you used'),
         quote: z.string().max(400).describe('A sentence copied exactly from that page'),
@@ -203,7 +230,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       if (!v.ok) return gateFail(v.reason);
       const body = withCredit(pick(art, postKeys), v);
       const k = keptImage(body.image_id);
-      if (k) body.image_id = await uploadKept(k);
+      if (k) body.image_id = (await uploadKept(k)).id;
+      body.content = await hostInside(body.content);
       const data = await client.post('/posts', body);
       consumeVerification(a.verification_id);
       return ok({ ...data, next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
@@ -220,6 +248,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         else post.image_file = k.path;
         if (!post.image_description) post.image_description = k.credit.text.slice(0, 255);
       }
+      post.content_image_urls = keptInside(post.content).map((x) => x.url);
       if (remote) return fail(notPostedMessage(err, null, post, postCsvText(post)));
       const file = await saveManualCsv(post, manualDir).catch(() => null);
       return fail(notPostedMessage(err, file, post));
@@ -245,6 +274,9 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         const v = peekVerification(a.verification_id, art.content, a.image_id);
         if (!v.ok) return gateFail(v.reason);
         body = withCredit(body, v);
+        const k = keptImage(body.image_id);
+        if (k) body.image_id = (await uploadKept(k)).id;
+        body.content = await hostInside(body.content);
         const data = await client.patch(`/posts/${a.id}`, body);
         consumeVerification(a.verification_id);
         return ok(data);
@@ -258,7 +290,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     title: 'Find licensed images',
     description: 'Search openly licensed images the site may use (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
       + 'museums …; never non-commercial or no-derivatives). Each result has an image_ref, licence, creator, source page and credit. '
-      + 'Pick one that truly shows the article\'s subject, then call upload_image with its image_ref and good alt text. '
+      + 'Pick one that truly shows the article\'s subject, look at it with fetch_image, then call upload_image with its image_ref and good alt text. '
       + 'Use short, concrete search words (e.g. "octopus reef", not a sentence); try 2 or 3 searches if needed.',
     inputSchema: {
       query: z.string().min(2).max(200).describe('What the image should show'),
@@ -271,7 +303,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       return ok({
         images,
         next_step: images.length
-          ? 'Choose the image that best shows the subject (check the title and source page), then call upload_image with its image_ref and alt text. The credit is added to the post automatically.'
+          ? 'Choose the image that best shows the subject (check the title and source page), look at it with fetch_image, then call upload_image with its image_ref (or edit it first with edit_image). The credit is added to the post automatically.'
           : 'No usable image found: try other, simpler search words.',
       });
     } catch (err) {
@@ -283,20 +315,23 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   server.registerTool('upload_image', {
     title: 'Upload image',
     description: (remote
-      ? 'Upload the featured image chosen with find_images (pass its image_ref). '
-      : 'Upload the featured image: an image chosen with find_images (pass image_ref), or a local file the user gave you or '
+      ? 'Upload an image chosen with find_images (pass its image_ref), for the top of the post or inside the article. '
+      : 'Upload an image for the top of the post or inside the article: an image chosen with find_images (pass image_ref), a file from fetch_image or edit_image (file_path), or a local file the user gave you or '
         + 'that you generated (file_path plus credit, e.g. "Photo by the author" or "AI-generated image"). ')
-      + 'Images from anywhere else on the web are not allowed (copyright). JPG, PNG or WEBP, max 5 MB. Returns the image id for '
-      + 'check_article and create_post; the credit is added to the post automatically. If the site can\'t be reached, the image '
+      + 'Images from anywhere else on the web are not allowed (copyright). JPG, PNG or WEBP, max 5 MB. Returns the image id and the html for using it inside the article; '
+      + ' the credit is added to the post automatically. If the site can\'t be reached, the image '
       + 'is kept on this computer under a temporary id (offline: true): use it the same way, and create_post uploads it later or '
       + 'puts it in the CSV.',
     inputSchema: {
       image_ref: z.string().max(100).optional().describe('image_ref from find_images'),
       ...(remote ? {} : {
         file_path: z.string().optional().describe('Absolute path of a local image file (the user\'s own or generated)'),
-        credit: z.string().min(3).max(200).optional().describe('Who made the local image, e.g. "Photo by the author"'),
+        credit: z.string().min(3).max(200).optional().describe('Who made the user\'s own or a generated image, e.g. "Photo by the author" or "AI-generated image". Not needed for files from fetch_image or edit_image'),
+        derived_from: z.string().max(100).optional().describe('image_ref of the licensed original, when you edited it in another tool (Canva, GIMP …): keeps its credit and licence'),
+        generated: z.boolean().optional().describe('true when an AI made this image'),
       }),
       alt: z.string().min(5).max(255).describe('Alt text: what the image shows, for readers who can\'t see it'),
+      caption: z.string().max(250).optional().describe('For an image inside the article: one sentence on what it shows and why it matters'),
     },
     annotations: write,
   }, safe(async (a) => {
@@ -308,26 +343,33 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     if (a.image_ref) {
       const img = lookupImageRef(a.image_ref);
       if (!img) return fail('validation_failed: Unknown or expired image_ref. Call find_images again and use one of its image_refs.');
+      const info = { viewed: img.viewed, width: img.width };
       try {
         const data = await client.post('/images', { url: img.url, alt: a.alt });
-        rememberCredit(data.id, img.credit);
-        return ok({ ...data, credit: img.credit.text });
+        rememberCredit(data.id, img.credit, { ...info, urls: urlsOf(data) });
+        return ok(uploaded(data, a, img.credit));
       } catch (err) {
         if (!(err instanceof ApiError && isDeliveryFailure(err))) throw err;
-        return ok(keptResult(keepImage({ url: img.url, alt: a.alt, credit: img.credit }), img.credit, err));
+        return ok(keptResult(keepImage({ url: img.url, alt: a.alt, credit: img.credit, info }), a, img.credit, img.url, err));
       }
     }
-    if (!a.credit) return fail('validation_failed: A local image needs a credit: who made it (e.g. "Photo by the author" or "AI-generated image").');
     const path = isAbsolute(a.file_path) ? a.file_path : resolve(a.file_path);
     await checkLocalImage(path);
-    const credit = ownCredit(a.credit);
+    const bytes = await readFile(path);
+    const origin = fileOrigin(bytes);
+    const from = a.derived_from ? lookupImageRef(a.derived_from) : null;
+    if (a.derived_from && !from) return fail('validation_failed: Unknown or expired derived_from. Use the image_ref of the original from find_images.');
+    if (!a.credit && !origin && !from) return fail('validation_failed: A local image needs a credit: who made it (e.g. "Photo by the author" or "AI-generated image").');
+    // A licensed original keeps its own credit and licence, whatever credit was given.
+    const credit = origin ? origin.credit : from ? from.editedCredit : ownCredit(a.generated && !/\bAI\b/.test(a.credit) ? `AI-generated image (${a.credit})` : a.credit);
+    const info = { viewed: true, generated: !origin && !from && (a.generated === true || /\bAI\b|generated/i.test(a.credit)), width: (await previewOf(bytes).catch(() => null))?.width ?? null };
     try {
       const data = await client.upload(path, a.alt);
-      rememberCredit(data.id, credit);
-      return ok({ ...data, credit: credit.text });
+      rememberCredit(data.id, credit, { ...info, urls: urlsOf(data) });
+      return ok(uploaded(data, a, credit));
     } catch (err) {
       if (!(err instanceof ApiError && isDeliveryFailure(err))) throw err;
-      return ok(keptResult(keepImage({ path, alt: a.alt, credit }), credit, err));
+      return ok(keptResult(keepImage({ path, alt: a.alt, credit, info }), a, credit, null, err));
     }
   }, (err) => fail(notSavedMessage(err, 'add the image'))));
 
@@ -498,7 +540,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         permissions: perms,
         allow_publish: !!d.allow_publish,
         missing_for_article_of_the_day: missing,
-        ...(remote ? {} : { mcp: mcpInfo() }),
+        ...(remote ? {} : { mcp: mcpInfo(), machine: await machineInfo() }),
         next_step: missing.length
           ? 'Ask the user to tick these on the key in Admin → My AI keys → Edit (their role in Users → Roles & Permissions must allow them).'
           : 'Ready. Read fantasyarticles://playbook or run the article_of_the_day prompt.',
@@ -507,7 +549,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       const code = err instanceof ApiError ? err.code : 'error';
       return ok({
         connected: false,
-        ...(remote ? {} : { mcp: mcpInfo() }),
+        ...(remote ? {} : { mcp: mcpInfo(), machine: await machineInfo() }),
         reason: `${code}: ${err.message}`,
         how_to_fix: connectionHelp(code),
         meanwhile: 'You can still write: create_post saves the article as a CSV file that the user uploads in Admin → Bulk Post Upload.',

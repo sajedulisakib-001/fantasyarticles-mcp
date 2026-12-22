@@ -24,6 +24,8 @@ const DOCS = [
     description: 'Rules per article type: history and origin stories, biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides, and sensitive subjects.' },
   { name: 'playbook-your-article', uri: 'fantasyarticles://playbook/your-article', file: 'your-article.md', title: 'Your own article',
     description: 'Rules for writing an article from the user\'s own topic, facts, notes, links and experience.' },
+  { name: 'playbook-images', uri: 'fantasyarticles://playbook/images', file: 'images.md', title: 'Images for articles',
+    description: 'Finding, checking, editing and placing several images per article, and the image tools the user can choose from.' },
   { name: 'csv-template', uri: 'fantasyarticles://examples/csv-template', file: 'examples/csv_template.csv', mimeType: 'text/csv',
     title: 'Bulk Post Upload CSV template',
     description: 'The empty CSV with the 14 columns Admin → Bulk Post Upload expects, in this order.' },
@@ -41,7 +43,7 @@ const message = (text) => ({ role: 'user', content: { type: 'text', text } });
 
 /** Parts of the playbook, by the name the get_playbook tool uses. */
 const PARTS = { article: 'article-of-the-day.md', setup: 'setup.md', skills: 'skills.md', your_article: 'your-article.md',
-  subjects: 'subjects.md', article_types: 'article-types.md', csv_template: 'examples/csv_template.csv',
+  subjects: 'subjects.md', article_types: 'article-types.md', images: 'images.md', csv_template: 'examples/csv_template.csv',
   csv_example: 'examples/csv_example.csv' };
 
 /** The short checklist every article starts with. The server enforces the CHECK and SAVE steps. */
@@ -76,20 +78,19 @@ function checklist(firstStep, { effort, minSources } = {}) {
       + `${RULES.numbers.text} ${RULES.paid.text} ${RULES.neverInvent.text} Leave out what you cannot confirm. ${RULES.ownExperience.text}`,
     '4. WRITE: follow the playbook below (HTML fragment, hook, direct answer in the first 100 words, question-style h2s, FAQ, '
       + 'a Sources list that links every source, 2–4 links to our posts).',
-    '5. IMAGE: find_images with 2–4 concrete words; pick the image that truly shows the subject; upload_image with its image_ref '
-      + `and alt text. ${RULES.images.text} ${RULES.imageDownload.text} `
-      + '(Apps on the user\'s computer may also use the user\'s own or a generated image: '
-      + 'upload_image with file_path and credit.)',
+    `5. IMAGES: ${need.imagesMin} to ${need.imagesMax} in all: one featured, the others inside the article (get_playbook part "images"). For each: find_images with `
+      + '2–4 concrete words, fetch_image to see it, edit_image if it helps (featured: 16:9, 1200 wide), upload_image with alt text (and a caption inside the '
+      + `article), then paste the html it returns into the content. ${RULES.imageLook.text} ${RULES.images.text} ${RULES.imageDownload.text} ${RULES.generatedImages.text}`,
     '6. CATEGORY: list_categories and choose the best fit. If none fits, create_category (as a subcategory of the closest '
       + 'existing category, named as in the subject map) and tell the user; if the key may not create categories, use the closest one.',
-    `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, image_id, sources (url + exact quote), `
+    `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, image_id, images_checked, sources (url + exact quote), `
       + 'derived_numbers, skills_used and required_skills_installed. Fix every error and check '
       + 'again until it passes; it returns a quality score and a verification_id. Fix the article, never the wording around a problem.',
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
       + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
       + 'create_post saves a CSV for Bulk Post Upload. '
       + RULES.checkedOnly.text,
-    '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the quality score, the sources, the image and its credit, the skills used, and the '
+    '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the quality score, the sources, the images and their credits, the skills used, and the '
       + `sharing pieces from step 10 of the playbook. ${RULES.reportOnly.text}`,
   ].join('\n');
 }
@@ -217,9 +218,10 @@ export function registerPlaybook(server, { client, remote = false } = {}) {
       + 'article); "your_article": rules for an article from the user\'s own topic and information; "skills": how to choose '
       + 'skills for an article; "subjects": every field we cover with example topics and categories; "article_types": rules for '
       + 'history, biography, explainer, news, fact check, how-to, list, comparison and guide articles; "setup": first-time setup; '
+      + '"images": finding, checking, editing and placing images, and the image tools the user can choose; '
       + '"csv_template" and "csv_example": the Admin → Bulk Post Upload CSV format (columns in order, and two example rows). '
       + 'Read "article" before writing any post.',
-    inputSchema: { part: z.enum(['article', 'your_article', 'skills', 'setup', 'subjects', 'article_types', 'csv_template', 'csv_example'])
+    inputSchema: { part: z.enum(['article', 'your_article', 'skills', 'setup', 'subjects', 'article_types', 'images', 'csv_template', 'csv_example'])
       .describe('Which part of the playbook') },
     annotations: readOnly,
   }, async ({ part }) => textResult(read(PARTS[part])));

@@ -46,7 +46,7 @@ const part = (max, share) => Math.round(max * Math.max(0, Math.min(1, share)));
 
 /**
  * @param {{sources: Array<{class}>, sites: number, targets, receipts, numbers: {total, unknown, badDerived}, text: string, content: string,
- *   machinePhrases: number, images?: number}} f facts check_article measured
+ *   machinePhrases: number, images: Array<{width}>}} f facts check_article measured
  * @returns {{total: number, needed: number, breakdown: Record<string, string>, improve: string[]}}
  */
 export function qualityScore(f) {
@@ -56,12 +56,13 @@ export function qualityScore(f) {
   const sentences = f.text.split(/(?<=[.!?।])\s+/).filter((s) => s.split(' ').length > 2);
   const longest = sentences.length ? sentences.filter((s) => s.split(' ').length > 35).length / sentences.length : 0;
   const parts = {
-    sources: [20, 0.5 * (f.sources.length / (f.targets.sources + 2)) + 0.5 * (f.sites / (f.targets.sites + 1)), 'add more independent sources'],
+    sources: [15, 0.5 * (f.sources.length / (f.targets.sources + 2)) + 0.5 * (f.sites / (f.targets.sites + 1)), 'add more independent sources'],
     source_quality: [20, f.sources.length ? 0.3 + 0.7 * Math.min(1, strong / Math.max(2, f.sources.length * 0.4)) : 0, 'use more primary or scholarly sources (official bodies, papers, archives)'],
     research: [20, 0.6 * (f.receipts.lookups / (f.targets.lookups + 2)) + 0.4 * (f.receipts.kinds.length / (f.targets.kinds + 1)), 'look in more places with the research tool'],
     numbers: [15, f.numbers.unknown.length || f.numbers.badDerived.length ? 0 : 0.4 + 0.6 * (f.numbers.total / 4), 'add concrete, sourced numbers and dates'],
-    structure: [15, 0.4 * (headings.length / 5) + 0.3 * (questions / 2) + 0.3 * (/<(table|ul|ol)\b/i.test(f.content.replace(/<h2\b[^>]*>\s*(sources|references)[\s\S]*$/i, '')) ? 1 : 0),
+    structure: [10, 0.4 * (headings.length / 5) + 0.3 * (questions / 2) + 0.3 * (/<(table|ul|ol)\b/i.test(f.content.replace(/<h2\b[^>]*>\s*(sources|references)[\s\S]*$/i, '')) ? 1 : 0),
       'phrase h2 headings as readers\' questions and add a list or table where it helps'],
+    images: [10, f.images.length / (f.targets.imagesMin + 1) - (f.images.some((i) => i.width && i.width < 1000) ? 0.2 : 0), 'add another image that explains something, at least 1000 pixels wide'],
     readability: [10, 1 - 0.5 * f.machinePhrases - 2 * longest, 'shorten long sentences and remove machine-sounding phrases'],
   };
   const breakdown = {};
