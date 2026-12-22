@@ -17,9 +17,9 @@ import { recordLookup, recordOpened, recordData, newArticleId } from '../../src/
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const PAGES = {
-  'https://science.example/octopus': '<html><body><p>Octopuses have three hearts and blue blood, researchers said.</p></body></html>',
+  'https://science.example/octopus': '<html><body><p>Octopuses have three hearts and blue blood, researchers said.</p><p>Updated ' + new Date().getFullYear() + '</p></body></html>',
   'https://museum.example/cephalopods': '<p>An octopus can taste with the suckers on its arms – a “chemotactile” sense.</p>',
-  'https://uni.example/brains': '<div>About two-thirds of an octopus&#8217;s neurons are in its arms.</div>',
+  'https://uni.example/brains': '<div>About two-thirds of an octopus&#8217;s neurons are in its arms.</div><i>' + new Date().getFullYear() + '</i>',
   'https://aquarium.example/care': '<p>Aquarium keepers say octopuses recognise individual people by sight.</p>',
   'https://seamuseum.org/history': '<p>Sailors told stories about giant octopuses for hundreds of years, from 1851 to 1927.</p>',
   'https://www.science.example/other': '<p>Same site, different page: octopuses are invertebrates of the sea.</p>',

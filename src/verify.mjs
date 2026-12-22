@@ -10,6 +10,7 @@ import { checkNumbers } from './numbers.mjs';
 import { sourceClass, countingSources, isStrong, qualityScore } from './quality.mjs';
 import { missingRequiredSkills, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
+import { subjectChecks } from './subjects.mjs';
 
 /** Article types (playbook part "article_types") and subject keys (part "subjects"). */
 export const ARTICLE_TYPES = ['history', 'biography', 'explainer', 'news', 'fact_check', 'how_to', 'list', 'comparison', 'guide'];
@@ -256,6 +257,11 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   }
   if (input.subject === 'mathematics') warnings.push('Check every calculation a second way before saving.');
   if (input.subject === 'law_politics') warnings.push('Keep it neutral: official sources first, both sides where there are sides.');
+
+  // Rules of the subject: religion, wars, money, news, entertainment.
+  const subject = subjectChecks({ title: input.title, content, text: claimsText(content), subject: input.subject, type, pages: pageTexts, imagesChecked: input.images_checked });
+  errors.push(...subject.errors);
+  warnings.push(...subject.warnings);
 
   // Length and structure.
   const wordCount = text ? text.split(' ').length : 0;

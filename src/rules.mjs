@@ -66,6 +66,18 @@ export const RULES = {
     text: 'The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as much as possible, start with effort "maximum" or min_sources.',
     in: ['instructions', 'playbook/article-of-the-day.md'],
   },
+  religion: {
+    text: 'Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/article-types.md', 'playbook/subjects.md'],
+  },
+  conflicts: {
+    text: 'Wars and conflicts: stay neutral, use sources from each side and an independent one, say who gives each number of victims, and show no graphic images.',
+    in: ['checklist', 'playbook/article-types.md'],
+  },
+  datedFigures: {
+    text: 'Every price, rate or market figure needs its date ("as of …") and its source.',
+    in: ['checklist', 'playbook/article-types.md'],
+  },
   neverInvent: {
     text: 'Never invent facts, numbers, quotes, people or links.',
     in: ['checklist', 'playbook/article-of-the-day.md'],

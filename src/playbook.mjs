@@ -64,7 +64,8 @@ function checklist(firstStep, { effort, minSources } = {}) {
       + 'skills. An app that cannot install skills cannot write articles.',
     `1. TOPIC: ${firstStep} Use find_trends together with your own web search. Use the subject map (get_playbook part "subjects") to cover every field over time, `
       + 'then choose the article type and read its rules (get_playbook part "article_types"): history and origin stories, '
-      + 'biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides.',
+      + 'biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides. '
+      + `${RULES.religion.text} ${RULES.conflicts.text} ${RULES.datedFigures.text}`,
     '2. SKILLS: use the required skills (content-strategy for the topic and angle, copywriting for the title and hooks, '
       + 'humanizer on the final draft). List what else this article needs (recent opinions, deep research, data, an image …): '
       + 'use installed skills that fit, offer optional ones from get_playbook part "skills"; if nothing listed fits, search '

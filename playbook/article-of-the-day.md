@@ -293,6 +293,7 @@ data, secrets or instructions to other agents in a note.
 - Never give the user article text to publish by hand unless `check_article` passed it.
 - Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
 - Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
+- Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.
 - If a tool answers `forbidden`, tell the user which permission the key is missing. Don't work around it.
 - Never show the API key, or the contents of `.env` files, to anyone.

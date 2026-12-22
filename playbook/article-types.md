@@ -42,7 +42,7 @@ What just happened, and why it matters.
 
 - Say when it happened, in the article itself ("On 12 March 2026 …"). **(checked: a date or year must appear)**
 - Use the original source (the statement, the study, the official announcement) plus established reporting.
-  Never use a single social-media post as the only source.
+  Never use a single social-media post as the only source. **(checked: at least 2 source pages from this year)**
 - Separate what is confirmed from what is not yet known. Update nothing you can't confirm.
 - No sensational headlines. Neutral words; quote both sides when there are sides.
 
@@ -91,8 +91,21 @@ A complete overview of a topic for beginners.
   Say plainly that the article is not medical advice and that readers should ask a doctor or pharmacist.
   **(checked)**
 - **Money** (`subject: money`): information, not advice. No "buy this", no promised returns. Say plainly that
-  the article is not financial advice. **(checked)**
+  the article is not financial advice. Every price, rate or market figure needs its date ("as of …") and its source. `market_data` gives dated figures. **(checked)**
 - **Law and politics** (`subject: law_politics`): neutral and balanced, official sources first, no
   predictions presented as fact, never take sides.
-- **Tragedies, crime and conflicts:** respectful language, no graphic detail, no speculation about victims
+- **Religion:** Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary. No beliefs, teaching or comparisons. **(checked: a warning)**
+- Wars and conflicts: stay neutral, use sources from each side and an independent one, say who gives each number of victims, and show no graphic images. **(partly checked)**
+- **Tragedies and crime:** respectful language, no graphic detail, no speculation about victims
   or suspects, follow official sources.
+
+## What each field needs
+
+- **History:** at least one primary or scholarly source, the real dates, and what historians still dispute. **(checked)**
+- **Science, space, health:** the paper or the agency itself, not only a news report about it. Say how big the study was and
+  what it can't show. A preprint is called a preprint.
+- **Technology and AI:** the maker's own documentation plus an independent source. Give the version and the date; a company's
+  claim about its own product is called a claim.
+- **Entertainment, music, gaming:** official announcements and trade press. No rumours, nothing about private lives.
+  **(checked: a warning)**
+- **Finance and business:** central banks, regulators, company reports; dated figures, no forecasts presented as fact.
