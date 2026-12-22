@@ -10,7 +10,7 @@ How something began or happened: how a company started, how an invention was mad
 - Tell it as a story in time order: the situation before, the people, the turning points, what came after,
   and why it still matters today.
 - Give real dates (years, and days where known). **(checked: at least 3 different years in the text)**
-- At least 4 sources from different sites. **(checked)** Prefer museums, archives, the company's own
+- At least one primary or scholarly source. **(checked)** Prefer museums, archives, the company's own
   history pages, academic historians and established newspapers of the time.
 - Separate fact from legend: many origin stories ("founded in a garage", famous quotes) are myths or
   simplified. Say so when sources disagree, and don't repeat a famous quote unless a source confirms it.
@@ -22,7 +22,7 @@ How something began or happened: how a company started, how an invention was mad
 How someone did something historic: a discovery, a record, a first, an invention, a journey.
 
 - Focus on the achievement: what they did, how, the obstacles, who helped, what changed because of it.
-- Real dates and places. **(checked: at least 3 different years)** At least 4 sources. **(checked)**
+- Real dates and places. **(checked: at least 3 different years)** At least one primary or scholarly source. **(checked)**
 - Credit collaborators and earlier work: big achievements are rarely one person's alone.
 - Living people: only facts the sources support, nothing about private life that isn't public and relevant,
   no guesses about health, relationships or motives. Never defame.

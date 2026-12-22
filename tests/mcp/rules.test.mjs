@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createMcpServer, instructionsFor } from '../../src/mcpServer.mjs';
 import { articleOfTheDayText, myArticleText } from '../../src/playbook.mjs';
-import { RULES, CONTRADICTIONS, LIMITS, SETUP_FILES } from '../../src/rules.mjs';
+import { RULES, CONTRADICTIONS, LIMITS, EFFORT, SETUP_FILES } from '../../src/rules.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 // Line breaks, Markdown marks and code marks don't change a rule's wording.
@@ -62,7 +62,10 @@ test('the_playbook_states_the_limits_the_server_checks', () => {
     `at least ${LIMITS.sources} sources from ${LIMITS.sites} different sites`,
     `at least ${LIMITS.sections} h2 sections`,
     `at least ${LIMITS.internalLinks} links to our own posts`,
-    `history and biography: ${LIMITS.historySources} sources`,
+    `real dates from at least ${LIMITS.historyYears} years`,
+    `at least ${EFFORT.balanced.lookups} lookups of ${EFFORT.balanced.kinds} kinds`,
+    `the quality score is at least ${LIMITS.score} of 100`,
+    `Maximum means ${EFFORT.maximum.sources} sources from ${EFFORT.maximum.sites} sites and ${EFFORT.maximum.lookups} lookups of ${EFFORT.maximum.kinds} kinds`,
     `at least ${LIMITS.words} words`,
     `meta description (${LIMITS.metaDescriptionMin}–${LIMITS.metaDescriptionMax} characters)`,
     `${LIMITS.tagsMin} to ${LIMITS.tagsMax} tags`,

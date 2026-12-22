@@ -151,11 +151,12 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   server.registerTool('check_article', {
     title: 'Check the article before saving',
     description: 'Required before create_post (and before update_post changes content). Opens every source page and checks that '
-      + `your quote really appears there, that at least ${LIMITS.sources} sources from ${LIMITS.sites} different sites are verified and linked in the article, `
+      + `your quote really appears there, that enough sources (at least ${LIMITS.sources} from ${LIMITS.sites} different sites) are verified, opened with read_source and linked in the article, that every number is on a source page, `
+      + 'that the research receipts are enough, '
       + 'that the featured image came from upload_image (licence and credit known), that the 4 required skills are installed '
-      + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type ' + `(history and biography: ${LIMITS.historySources} sources and real dates; news: the date; `
+      + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type ' + `(history and biography: real dates; news: the date; `
       + 'fact check: a verdict; health and money: not-advice line), and that the site has no post with the same title. '
-      + 'Returns errors to fix, or a verification_id. '
+      + `Gives a quality score (at least ${LIMITS.score} of 100 is needed) and returns errors to fix, or a verification_id. `
       + 'For each source give the page URL and one sentence copied EXACTLY from that page (20–300 characters) that supports your text.',
     inputSchema: {
       article_id: z.string().max(100).describe('The ARTICLE ID that start_article gave you'),
@@ -167,7 +168,11 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       sources: z.array(z.object({
         url: z.string().url().describe('The page you used'),
         quote: z.string().max(400).describe('A sentence copied exactly from that page'),
-      })).min(1).max(12),
+      })).min(1).max(25),
+      derived_numbers: z.array(z.object({
+        value: z.string().min(1).max(60).describe('The number as written in the article, e.g. "about 1.5 million"'),
+        working: z.string().min(3).max(300).describe('How you got it from numbers on the sources, e.g. "1,483,211 rounded" or "1969 - 1903 = 66"'),
+      })).max(30).optional().describe('Numbers you worked out (sums, rounding, conversions, ages) that are not on a source page as such'),
       skills_used: z.array(z.object({ name: z.string().min(1).max(100), purpose: z.string().max(300).optional() })).max(20).optional()
         .describe('Skills you used for this article and what for'),
       required_skills_installed: z.array(z.string().min(1).max(100)).max(20).optional()

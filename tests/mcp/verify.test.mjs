@@ -13,12 +13,15 @@ import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
 import { registerPlaybook } from '../../src/playbook.mjs';
 import { rememberCredit, ownCredit } from '../../src/images.mjs';
+import { recordLookup, recordOpened, recordData, newArticleId } from '../../src/session.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const PAGES = {
   'https://science.example/octopus': '<html><body><p>Octopuses have three hearts and blue blood, researchers said.</p></body></html>',
   'https://museum.example/cephalopods': '<p>An octopus can taste with the suckers on its arms – a “chemotactile” sense.</p>',
   'https://uni.example/brains': '<div>About two-thirds of an octopus&#8217;s neurons are in its arms.</div>',
+  'https://aquarium.example/care': '<p>Aquarium keepers say octopuses recognise individual people by sight.</p>',
+  'https://seamuseum.org/history': '<p>Sailors told stories about giant octopuses for hundreds of years, from 1851 to 1927.</p>',
   'https://www.science.example/other': '<p>Same site, different page: octopuses are invertebrates of the sea.</p>',
 };
 const fakeFetchPage = async (url) => (PAGES[url] !== undefined
@@ -29,15 +32,18 @@ const SOURCES = [
   { url: 'https://science.example/octopus', quote: 'Octopuses have three hearts and blue blood' },
   { url: 'https://museum.example/cephalopods', quote: 'can taste with the suckers on its arms - a "chemotactile" sense' },
   { url: 'https://uni.example/brains', quote: "two-thirds of an octopus's neurons are in its arms" },
+  { url: 'https://aquarium.example/care', quote: 'octopuses recognise individual people by sight' },
+  { url: 'https://seamuseum.org/history', quote: 'Sailors told stories about giant octopuses for hundreds of years' },
 ];
 const SEO = { summary: 'Octopuses have three hearts and blue blood; here is why, and what each heart does.',
   meta_description: 'Why do octopuses have three hearts? What each heart does, why their blood is blue, and what it means for them.',
   tags: ['octopus', 'animals', 'ocean'] };
-const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
-const CONTENT = `<p>Octopuses are smarter than you think. ${words(560)}</p><h2>How many hearts?</h2><p>Three.</p>`
+const words = (n) => Array.from({ length: n }, (_, i) => `word${'abcdefghij'[i % 10]}${i % 12 === 11 ? '.' : ''}`).join(' ');
+const CONTENT = `<p>Octopuses are smarter than you think. ${words(560)}</p><h2>How many hearts?</h2><p>Three.</p><h2>Can it recognise people?</h2><p>Yes, by sight.</p>`
   + '<h2>FAQ</h2><h3>Do octopuses have blue blood?</h3><p>Yes.</p>'
   + '<h2>Sources</h2><ul><li><a href="https://science.example/octopus">Science</a></li>'
-  + '<li><a href="https://museum.example/cephalopods">Museum</a></li><li><a href="https://uni.example/brains">Uni</a></li></ul>';
+  + '<li><a href="https://museum.example/cephalopods">Museum</a></li><li><a href="https://uni.example/brains">Uni</a></li>'
+  + '<li><a href="https://aquarium.example/care">Aquarium</a></li><li><a href="https://seamuseum.org/history">Museum</a></li></ul>';
 
 let site;
 let requests = [];
@@ -82,6 +88,7 @@ before(async () => {
   rememberCredit(901, ownCredit('Photo by the author'));
   const started = (await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } })).content[0].text;
   ARTICLE_ID = started.match(/art_[A-Za-z0-9_-]+/)[0];
+  researched(ARTICLE_ID);
 });
 
 after(async () => {
@@ -90,6 +97,14 @@ after(async () => {
 });
 
 beforeEach(() => { requests = []; existingTitles = []; failPosts = false; });
+
+/** Receipts of an agent that did its research. */
+function researched(id) {
+  for (const [kind, source] of [['encyclopedia', 'wikipedia'], ['papers', 'openalex'], ['books', 'openlibrary'], ['news', 'news']]) {
+    for (const query of ['octopus hearts', 'octopus intelligence']) recordLookup(id, { kind, source, query });
+  }
+  recordOpened(id, ...Object.keys(PAGES));
+}
 
 const text = (r) => r.content.map((c) => c.text).join('\n');
 const json = (r) => JSON.parse(text(r));
@@ -102,13 +117,13 @@ test('good_article_passes_and_gets_an_id', async () => {
   const d = await check();
   assert.equal(d.passed, true, JSON.stringify(d.errors));
   assert.match(d.verification_id, /^ver_/);
-  assert.equal(d.sources.filter((s) => s.status === 'verified').length, 3);
+  assert.equal(d.sources.filter((s) => s.status === 'verified').length, 5);
 });
 
 test('made_up_quote_fails', async () => {
-  const d = await check({ sources: [SOURCES[0], SOURCES[1], { url: 'https://uni.example/brains', quote: 'octopuses can solve calculus problems easily' }] });
+  const d = await check({ sources: [SOURCES[0], SOURCES[1], SOURCES[3], SOURCES[4], { url: 'https://uni.example/brains', quote: 'octopuses can solve calculus problems easily' }] });
   assert.equal(d.passed, false);
-  assert.ok(d.errors.some((e) => /3 sources/.test(e)), JSON.stringify(d.errors));
+  assert.ok(d.errors.some((e) => /5 sources/.test(e)), JSON.stringify(d.errors));
   assert.equal(d.sources.find((s) => s.url === 'https://uni.example/brains').status, 'failed');
 });
 
@@ -121,7 +136,10 @@ test('missing_page_and_short_quote_fail', async () => {
 });
 
 test('three_different_sites_needed', async () => {
-  const d = await check({ sources: [SOURCES[0], { url: 'https://www.science.example/other', quote: 'octopuses are invertebrates of the sea' }, SOURCES[1]] });
+  const same = 'https://science.example/more';
+  PAGES[same] = '<p>A third page of the same site about octopuses and their blue blood.</p>';
+  const d = await check({ sources: [SOURCES[0], { url: 'https://www.science.example/other', quote: 'octopuses are invertebrates of the sea' },
+    { url: same, quote: 'A third page of the same site about octopuses' }, SOURCES[1], SOURCES[2]] });
   assert.equal(d.passed, false);
   assert.ok(d.errors.some((e) => /different sites/.test(e)), JSON.stringify(d.errors));
 });
@@ -219,19 +237,22 @@ test('every_quote_is_checked_and_any_failure_blocks', async () => {
   const fakeSecond = { url: 'https://science.example/octopus', quote: 'octopuses can fly and speak fluent French' };
   const d = await check({ sources: [...SOURCES, fakeSecond] });
   assert.equal(d.passed, false);
-  assert.equal(d.sources.length, 4);
+  assert.equal(d.sources.length, 6);
   assert.ok(d.errors.some((e) => /not verified/.test(e)), JSON.stringify(d.errors));
 });
 
 
 // ---- Article types and sensitive subjects ----
 const EXTRA = { url: 'https://archive.example/1903', quote: 'The first powered flight lasted twelve seconds in December 1903' };
-PAGES[EXTRA.url] = '<p>The first powered flight lasted twelve seconds in December 1903, near Kitty Hawk.</p>';
+const DATES = 'First sale 1909. First ocean crossing 1927. Announced on 12 March 2026.';
+PAGES[EXTRA.url] = `<p>The first powered flight lasted twelve seconds in December 1903, near Kitty Hawk. ${DATES}</p>`;
 const withSources = (html) => CONTENT.replace('</ul>', `<li><a href="${EXTRA.url}">Archive</a></li></ul>`).replace('<h2>How many hearts?</h2>', `${html}<h2>How many hearts?</h2>`);
 
-test('history_needs_four_sources_and_dates', async () => {
+test('history_needs_dates_and_a_strong_source', async () => {
   const few = await check({ article_type: 'history' });
-  assert.ok(few.errors.some((e) => /4 sources/.test(e)), JSON.stringify(few.errors));
+  // Without the museum there is no primary or scholarly source.
+  const weak = await check({ article_type: 'history', sources: [...SOURCES.slice(0, 1), ...SOURCES.slice(2, 4)] });
+  assert.ok(weak.errors.some((e) => /primary or scholarly/.test(e)), JSON.stringify(weak.errors));
   assert.ok(few.errors.some((e) => /years/.test(e)), JSON.stringify(few.errors));
   const ok = await check({ article_type: 'history', sources: [...SOURCES, EXTRA],
     content: withSources('<h2>Timeline</h2><ul><li>1903: first flight</li><li>1909: first sale</li><li>1927: first ocean crossing</li></ul>') });
@@ -239,15 +260,15 @@ test('history_needs_four_sources_and_dates', async () => {
 });
 
 test('biography_has_the_same_rules', async () => {
-  assert.ok((await check({ article_type: 'biography' })).errors.some((e) => /4 sources/.test(e)));
+  assert.ok((await check({ article_type: 'biography' })).errors.some((e) => /years/.test(e)));
 });
 
 test('news_and_fact_check_rules', async () => {
   assert.ok((await check({ article_type: 'news' })).errors.some((e) => /date/i.test(e)));
-  assert.equal((await check({ article_type: 'news', content: withSources('<p>On 12 March 2026 the team announced it.</p>') })).passed, true);
-  const fc = await check({ article_type: 'fact_check', content: withSources('<p>The claim went viral in 2026.</p>') });
+  assert.equal((await check({ article_type: 'news', sources: [...SOURCES, EXTRA], content: withSources('<p>On 12 March 2026 the team announced it.</p>') })).passed, true);
+  const fc = await check({ article_type: 'fact_check', sources: [...SOURCES, EXTRA], content: withSources('<p>The claim went viral in 2026.</p>') });
   assert.ok(fc.errors.some((e) => /verdict/i.test(e)), JSON.stringify(fc.errors));
-  assert.equal((await check({ article_type: 'fact_check', content: withSources('<p>Verdict: false. It started in 2026.</p>') })).passed, true);
+  assert.equal((await check({ article_type: 'fact_check', sources: [...SOURCES, EXTRA], content: withSources('<p>Verdict: false. It started in 2026.</p>') })).passed, true);
 });
 
 test('health_and_money_need_a_not_advice_line', async () => {
@@ -285,7 +306,7 @@ test('structure_is_required_not_optional', async () => {
   assert.ok(noFaq.errors.some((e) => /FAQ/.test(e)), JSON.stringify(noFaq.errors));
   const noSourcesHeading = await check({ content: CONTENT.replace('<h2>Sources</h2>', '<h2>Read more</h2>') });
   assert.ok(noSourcesHeading.errors.some((e) => /Sources/.test(e)), JSON.stringify(noSourcesHeading.errors));
-  const twoSections = await check({ content: CONTENT.replace('<h2>How many hearts?</h2>', '') });
+  const twoSections = await check({ content: CONTENT.replace('<h2>How many hearts?</h2>', '').replace('<h2>Can it recognise people?</h2>', '') });
   assert.ok(twoSections.errors.some((e) => /3 sections/.test(e)), JSON.stringify(twoSections.errors));
 });
 
@@ -310,4 +331,71 @@ test('create_post_requires_summary_meta_description_and_tags', async () => {
   const r = await mcp.callTool({ name: 'create_post', arguments: { title: 'Why octopuses have three hearts', content: CONTENT, category_id: 1, verification_id: id } });
   assert.ok(r.isError);
   assert.match(r.content[0].text, /summary|meta_description|tags/);
+});
+
+// ---- Phase 2: research receipts, numbers, source quality, score ----
+const fresh = (opts) => newArticleId('article_of_the_day', opts);
+
+test('research_receipts_are_required', async () => {
+  const lazy = await check({ article_id: fresh() });
+  assert.equal(lazy.passed, false);
+  assert.ok(lazy.errors.some((e) => /Not enough research: 0 lookups/.test(e)), JSON.stringify(lazy.errors));
+  assert.ok(lazy.errors.some((e) => /read_source/.test(e) && e.includes('https://uni.example/brains')));
+  // The same question asked again and again counts once.
+  const id = fresh();
+  for (let i = 0; i < 20; i++) recordLookup(id, { kind: 'news', source: 'news', query: 'Octopus  ' });
+  assert.ok((await check({ article_id: id })).errors.some((e) => /1 lookups of 1 kind/.test(e)));
+});
+
+test('the_user_can_raise_the_effort_but_not_lower_it', async () => {
+  const max = fresh({ effort: 'maximum' });
+  researched(max);
+  assert.ok((await check({ article_id: max })).errors.some((e) => /at least 8 sources/.test(e)));
+  const seven = fresh({ minSources: 7 });
+  researched(seven);
+  assert.ok((await check({ article_id: seven })).errors.some((e) => /at least 7 sources/.test(e)));
+  const low = fresh({ minSources: 1 });
+  researched(low);
+  assert.ok((await check({ article_id: low, sources: SOURCES.slice(0, 3) })).errors.some((e) => /at least 5 sources/.test(e)));
+  const t = text(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day', effort: 'maximum' } }));
+  assert.match(t, /at least 8 trustworthy sources from 6 different sites/);
+});
+
+test('invented_numbers_are_refused', async () => {
+  const say = (s) => CONTENT.replace('Yes, by sight.', `Yes, by sight. ${s}`);
+  const bad = await check({ content: say('In 1743 about 87% of sailors agreed.') });
+  assert.ok(bad.errors.some((e) => /1743/.test(e) && /87%/.test(e)), JSON.stringify(bad.errors));
+  assert.equal((await check({ content: say('The stories date from 1851.') })).passed, true);
+  // Worked out from numbers on a source, with the working shown.
+  const derived = await check({ content: say('That is 76 years of stories.'), derived_numbers: [{ value: '76', working: '1927 - 1851 = 76' }] });
+  assert.equal(derived.passed, true, JSON.stringify(derived.errors));
+  const fakeWork = await check({ content: say('That is 555 years.'), derived_numbers: [{ value: '555', working: '999 - 444 = 555' }] });
+  assert.ok(fakeWork.errors.some((e) => /derived_numbers must show/.test(e)));
+});
+
+test('numbers_from_market_data_and_from_the_user_count', async () => {
+  const say = (s) => CONTENT.replace('Yes, by sight.', `Yes, by sight. ${s}`);
+  const id = fresh({ material: 'I kept 43 octopuses.' });
+  researched(id);
+  recordData(id, '{"as_of":"2026-12-22","rates":{"EUR":0.93545}}');
+  const d = await check({ article_id: id, content: say('One dollar bought 0.93545 euros. I kept 43 octopuses myself.') });
+  assert.equal(d.passed, true, JSON.stringify(d.errors));
+  assert.ok(d.warnings.some((w) => /43/.test(w)));
+});
+
+test('social_posts_and_a_second_encyclopaedia_page_do_not_count', async () => {
+  const { countingSources, sourceClass } = await import('../../src/quality.mjs');
+  const c = (u) => sourceClass(u);
+  assert.deepEqual(['https://doi.org/10.1/x', 'https://www.nasa.gov/x', 'https://www.ox.ac.uk/x', 'https://data.gov.bd/x', 'https://www.britishmuseum.org/x', 'https://www.bbc.com/news',
+    'https://bn.wikipedia.org/wiki/X', 'https://youtu.be/x', 'https://www.reddit.com/r/x', 'https://notnasa.gov.evil.com/x'].map(c),
+  ['scholarly', 'primary', 'scholarly', 'primary', 'primary', 'news', 'reference', 'video', 'social', 'other']);
+  const urls = ['https://en.wikipedia.org/a', 'https://en.wikipedia.org/b', 'https://x.com/a', 'https://www.nasa.gov/x'];
+  assert.deepEqual(countingSources(urls.map((url) => ({ url }))).map((s) => s.url), [urls[0], urls[3]]);
+});
+
+test('check_returns_a_quality_score_with_its_parts', async () => {
+  const d = await check();
+  assert.ok(d.quality.total >= d.quality.needed && d.quality.total <= 100, JSON.stringify(d.quality));
+  assert.deepEqual(Object.keys(d.quality.breakdown).slice(0, 4), ['sources', 'source_quality', 'research', 'numbers']);
+  assert.equal(d.receipts.lookups, 8);
 });

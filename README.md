@@ -211,14 +211,18 @@ subcategory of the closest category, when its key allows it) and tells you.
 
 The AI can't save an article until the server has checked it (`check_article`):
 
-- **Real sources:** at least 3 sources from 3 different sites. The server opens each page and looks for the
+- **Real sources:** at least 5 sources from 4 different sites (8 from 6 when you ask for maximum effort). The server opens each page and looks for the
   sentence the AI quotes from it, so made-up facts and links fail. Every source must be linked in the article.
 - **A licensed image:** the featured image must come from `find_images` (Openverse: CC0, public domain,
   CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
   credit. The credit (title, creator, licence) is saved as the image caption and added under the article.
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) must be installed,
   and the AI must list the skills it used, including the humanizer on the final draft.
-- **Article type rules:** history and biography articles need 4 sources and real dates; news and fact
+- **Real research:** the AI must look things up in several kinds of places (trends, encyclopaedia, papers, books, archives,
+  news, data) with the server's research tools, and open every page it cites. The server keeps the receipts.
+- **Real numbers:** every number and date must be on a source page, or be worked out from one with the working shown.
+- **Quality score:** 0 to 100, at least 70 to pass.
+- **Article type rules:** history and biography articles need real dates and a primary or scholarly source; news and fact
   checks must give the date; fact checks need a verdict; health and money articles must say they are not advice.
 - **The process itself:** the AI must start with `start_article` (it gets the checklist, the rules and a
   summary of the reader report, plus an ARTICLE ID that `check_article` requires).
@@ -230,6 +234,20 @@ The AI can't save an article until the server has checked it (`check_article`):
 It returns a `verification_id`; `create_post` refuses anything without one, and any change to the article
 needs a new check. Pages that only show their text with JavaScript can't be checked: the AI must use another
 source for that fact.
+
+### Research sources
+
+Free, no keys: Wikipedia, OpenAlex, Crossref, arXiv, PubMed, Open Library, Internet Archive, GDELT news, World Bank and
+European Central Bank rates. Optional keys in the MCP's `.env`:
+
+| Key | Adds | Cost |
+|---|---|---|
+| `FRED_API_KEY` | US market and economic series (oil, S&P 500 …) | free key |
+| `OPENALEX_API_KEY` | a higher daily limit for papers | free key |
+| `BRAVE_SEARCH_API_KEY` | `web_search`, a second web search engine | may cost money; the AI asks you first each time |
+
+Search engines without an official API for this (Google, Bing, Yandex, Baidu) are not scraped, and sites that answer with a
+bot check are skipped. The server makes invented facts much harder, but no tool can prove that an article is true: read the draft.
 
 ## Moving posts with a CSV file
 

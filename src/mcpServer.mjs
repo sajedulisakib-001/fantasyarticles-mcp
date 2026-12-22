@@ -3,6 +3,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createClient } from './client.mjs';
 import { registerTools } from './tools.mjs';
+import { registerResearch } from './research.mjs';
+import { fetchPage } from './netguard.mjs';
 import { registerPlaybook } from './playbook.mjs';
 import { RULES } from './rules.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
@@ -20,6 +22,7 @@ const BASE_INSTRUCTIONS =
       + 'Four skills are required before any article: humanizer, find-skills, content-strategy and copywriting. If any is missing, '
       + 'ask the user the Yes/No question from start_article step 0; install them on Yes, and write no article on No '
       + '(never "manually" instead of the skills). '
+      + `${RULES.effort.text} ${RULES.paid.text} `
       + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `
@@ -39,6 +42,7 @@ export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
   const client = createClient({ siteUrl, token });
   registerTools(server, client, { manualDir, remote, siteUrl });
+  registerResearch(server, { fetchPage, remote });
   registerPlaybook(server, { client, remote });
   return server;
 }

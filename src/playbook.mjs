@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { newArticleId } from './session.mjs';
+import { newArticleId, targetsFor } from './session.mjs';
 import { restartNotice } from './update.mjs';
 import { REQUIRED_SKILLS_QUESTION } from './skills.mjs';
 import { RULES, LIMITS } from './rules.mjs';
@@ -45,7 +45,8 @@ const PARTS = { article: 'article-of-the-day.md', setup: 'setup.md', skills: 'sk
   csv_example: 'examples/csv_example.csv' };
 
 /** The short checklist every article starts with. The server enforces the CHECK and SAVE steps. */
-function checklist(firstStep) {
+function checklist(firstStep, { effort, minSources } = {}) {
+  const need = targetsFor({ effort, minSources });
   return [
     'CHECKLIST — do every step, in this order. The server refuses to save an article that skips the checks.',
     '0. REQUIRED SKILLS, before anything else: humanizer, find-skills, content-strategy and copywriting must be installed. '
@@ -59,7 +60,7 @@ function checklist(firstStep) {
       + 'user exactly what to do, wait until they say it\'s done, then check again and go on. No: stop and write no article; '
       + 'tell the user articles need these skills and they can say Yes any time. Never write the article without the four '
       + 'skills. An app that cannot install skills cannot write articles.',
-    `1. TOPIC: ${firstStep} Use the subject map (get_playbook part "subjects") to cover every field over time, `
+    `1. TOPIC: ${firstStep} Use find_trends together with your own web search. Use the subject map (get_playbook part "subjects") to cover every field over time, `
       + 'then choose the article type and read its rules (get_playbook part "article_types"): history and origin stories, '
       + 'biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides.',
     '2. SKILLS: use the required skills (content-strategy for the topic and angle, copywriting for the title and hooks, '
@@ -68,10 +69,11 @@ function checklist(firstStep) {
       + `with find-skills. ${RULES.optionalSkills.text} ${RULES.skillUsed.text} `
       + 'A skill installed in this session may not be loaded yet: open its SKILL.md '
       + 'from the skills folder. Write down every skill you use: check_article asks for them.',
-    `3. RESEARCH: at least ${LIMITS.sources} trustworthy sources from ${LIMITS.sites} different sites (`
+    `3. RESEARCH (effort: ${need.effort}): at least ${need.sources} trustworthy sources from ${need.sites} different sites, found with your own web search and `
+      + `at least ${need.lookups} lookups of ${need.kinds} kinds with the research tools (find_trends, research, market_data), always with the ARTICLE ID (`
       + 'official bodies, research, established news). '
-      + 'Open every page yourself. For each, keep the URL and one sentence copied exactly from the page that supports your text. '
-      + `${RULES.neverInvent.text} Leave out what you cannot confirm. ${RULES.ownExperience.text}`,
+      + `${RULES.readSources.text} For each, keep the URL and one sentence copied exactly from the page that supports your text. `
+      + `${RULES.numbers.text} ${RULES.paid.text} ${RULES.neverInvent.text} Leave out what you cannot confirm. ${RULES.ownExperience.text}`,
     '4. WRITE: follow the playbook below (HTML fragment, hook, direct answer in the first 100 words, question-style h2s, FAQ, '
       + 'a Sources list that links every source, 2–4 links to our posts).',
     '5. IMAGE: find_images with 2–4 concrete words; pick the image that truly shows the subject; upload_image with its image_ref '
@@ -80,22 +82,22 @@ function checklist(firstStep) {
       + 'upload_image with file_path and credit.)',
     '6. CATEGORY: list_categories and choose the best fit. If none fits, create_category (as a subcategory of the closest '
       + 'existing category, named as in the subject map) and tell the user; if the key may not create categories, use the closest one.',
-    '7. CHECK: check_article with the ARTICLE ID above, title, article_type, subject, content, image_id, sources (url + exact quote), '
-      + 'skills_used and required_skills_installed. Fix every error and check '
-      + 'again until it passes; it returns a verification_id.',
+    `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, image_id, sources (url + exact quote), `
+      + 'derived_numbers, skills_used and required_skills_installed. Fix every error and check '
+      + 'again until it passes; it returns a quality score and a verification_id. Fix the article, never the wording around a problem.',
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
       + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
       + 'create_post saves a CSV for Bulk Post Upload. '
       + RULES.checkedOnly.text,
-    '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the sources, the image and its credit, the skills used, and the '
+    '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the quality score, the sources, the image and its credit, the skills used, and the '
       + `sharing pieces from step 10 of the playbook. ${RULES.reportOnly.text}`,
   ].join('\n');
 }
 
 /** Instructions for the article of the day (the article_of_the_day prompt and start_article). */
-export function articleOfTheDayText({ topic, langId } = {}) {
+export function articleOfTheDayText({ topic, langId, effort, minSources } = {}) {
   const lines = [checklist(topic ? 'keep the topic the user gave you, and find its angle as playbook step 2 describes.'
-    : `find one as playbook step 2 describes. ${RULES.topicOrder.text}`), '',
+    : `find one as playbook step 2 describes. ${RULES.topicOrder.text}`, { effort, minSources }), '',
     'Write today\'s article for FantasyArticles. Follow the checklist above and the playbook below, including both gates.'];
   lines.push(topic
     ? `Topic chosen by the user: "${topic}". Keep this topic; research decides the angle, and the report may help with the title and format.`
@@ -106,14 +108,14 @@ export function articleOfTheDayText({ topic, langId } = {}) {
 }
 
 /** Instructions for an article from the user's own topic and material (write_my_article and start_article). */
-export function myArticleText({ topic, info, angle, audience, tone, langId }) {
+export function myArticleText({ topic, info, angle, audience, tone, langId, effort, minSources }) {
   const wishes = [
     angle && `Angle: ${block(angle)}`,
     audience && `Audience: ${block(audience)}`,
     tone && `Tone: ${block(tone)}`,
   ].filter(Boolean);
   const lines = [
-    checklist('the user\'s topic and material below; the user already chose, so research only the angle.'),
+    checklist('the user\'s topic and material below; the user already chose, so research only the angle.', { effort, minSources }),
     '',
     'Write an article for FantasyArticles on the user\'s chosen topic, from the material below.',
     'Follow "Your own article" first, then the article-of-the-day playbook from step 3, including its gates and hard rules.',
@@ -161,7 +163,7 @@ async function reportSummary(client, langId) {
 /** The text that starts an article: its id, the report summary, then the checklist and rules. */
 async function startText(mode, args, client, remote) {
   const body = mode === 'my_article' ? myArticleText(args) : articleOfTheDayText(args);
-  const id = newArticleId(mode);
+  const id = newArticleId(mode, { effort: args.effort, minSources: args.minSources, material: [args.topic, args.info].filter(Boolean).join('\n') });
   const notice = remote ? null : restartNotice();
   return `${notice ? `${notice}\n\n` : ''}ARTICLE ID: ${id} (pass it to check_article as article_id; without it the article can't be saved)\n\n`
     + `${await reportSummary(client, args.langId)}\n\n${body}`;
@@ -227,6 +229,7 @@ export function registerPlaybook(server, { client, remote = false } = {}) {
     description: 'Get the full step-by-step instructions to write and save one article, then follow them. '
       + 'mode "article_of_the_day": find a topic from current demand and research (or pass topic); '
       + '"my_article": the user\'s own topic and information (topic required; pass their notes as info); '
+      + 'effort and min_sources: raise them when the user wants more sources. '
       + '"setup": first-time setup. Use this when the user asks for an article, before calling create_post.',
     inputSchema: {
       mode: z.enum(['article_of_the_day', 'my_article', 'setup']),
@@ -236,15 +239,17 @@ export function registerPlaybook(server, { client, remote = false } = {}) {
       audience: z.string().max(300).optional(),
       tone: z.string().max(100).optional(),
       lang_id: z.number().int().positive().optional().describe('Language id; defaults to the site language'),
+      effort: z.enum(['balanced', 'maximum']).optional().describe('How much research: balanced by default; maximum when the user asks for as much as possible'),
+      min_sources: z.number().int().min(1).max(20).optional().describe('When the user asks for a number of sources above the default'),
     },
     annotations: readOnly,
-  }, async ({ mode, topic, info, angle, audience, tone, lang_id }) => {
+  }, async ({ mode, topic, info, angle, audience, tone, lang_id, effort, min_sources: minSources }) => {
     const langId = lang_id ? String(lang_id) : undefined;
     if (mode === 'setup') return textResult(setupText());
-    if (mode === 'article_of_the_day') return textResult(await startText(mode, { topic, langId }, client, remote));
+    if (mode === 'article_of_the_day') return textResult(await startText(mode, { topic, langId, effort, minSources }, client, remote));
     if (!topic || !topic.trim()) {
       return { isError: true, content: [{ type: 'text', text: 'validation_failed: my_article needs a topic: ask the user what the article is about.' }] };
     }
-    return textResult(await startText(mode, { topic, info, angle, audience, tone, langId }, client, remote));
+    return textResult(await startText(mode, { topic, info, angle, audience, tone, langId, effort, minSources }, client, remote));
   });
 }

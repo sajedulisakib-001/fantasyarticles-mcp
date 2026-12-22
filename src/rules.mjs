@@ -3,11 +3,17 @@
 // tests/mcp/rules.test.mjs fails when a copy is missing or changed, or when a text contradicts a rule.
 import { REQUIRED_SKILLS_QUESTION } from './skills.mjs';
 
-/** Every number the server checks. The playbook must state the same ones. */
+/** What an article must reach. Balanced is the default; the user can ask for more, never less. */
+export const EFFORT = {
+  balanced: { sources: 5, sites: 4, lookups: 6, kinds: 3, imagesMin: 2, imagesMax: 4 },
+  maximum: { sources: 8, sites: 6, lookups: 10, kinds: 4, imagesMin: 4, imagesMax: 6 },
+};
+
+/** Every other number the server checks. The playbook must state the same ones. */
 export const LIMITS = {
-  sources: 3,
-  sites: 3,
-  historySources: 4,
+  sources: EFFORT.balanced.sources,
+  sites: EFFORT.balanced.sites,
+  score: 70,
   historyYears: 3,
   words: 500,
   sections: 3,
@@ -39,6 +45,26 @@ export const RULES = {
   topicOrder: {
     text: 'Choose the topic from what people search for and talk about now; the reader report only breaks ties and warns about repeats.',
     in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/subjects.md'],
+  },
+  readSources: {
+    text: 'Open every source you cite with read_source: check_article refuses sources you never opened.',
+    in: ['checklist', 'playbook/article-of-the-day.md'],
+  },
+  numbers: {
+    text: 'Every number and date must be on one of your source pages, or be listed in derived_numbers with its working.',
+    in: ['checklist', 'playbook/article-of-the-day.md'],
+  },
+  verifyAll: {
+    text: 'Check every fact again before you save: reopen the source, compare the wording, and look for a second source for anything surprising.',
+    in: ['checklist', 'playbook/article-of-the-day.md'],
+  },
+  paid: {
+    text: 'Ask the user before anything that costs money, every time.',
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/skills.md'],
+  },
+  effort: {
+    text: 'The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as much as possible, start with effort "maximum" or min_sources.',
+    in: ['instructions', 'playbook/article-of-the-day.md'],
   },
   neverInvent: {
     text: 'Never invent facts, numbers, quotes, people or links.',

@@ -9,7 +9,13 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 **The server enforces the essentials.** `create_post` refuses an article without a `verification_id` from
 `check_article`, and `check_article` only passes when:
 
-- at least 3 sources from 3 different sites open, and each contains the exact sentence you quote from it;
+- at least 5 sources from 4 different sites open, and each contains the exact sentence you quote from it (videos and
+  social posts don't count, and only one encyclopaedia page does);
+- you opened every one of them with `read_source`, after at least 6 lookups of 3 kinds with the research tools;
+- every number and date is on one of your source pages, in `market_data`, in the user's own material, or worked out
+  from those in `derived_numbers`;
+- history, science, space, maths, health and nature articles, and biographies, have a primary or scholarly source;
+- the quality score is at least 70 of 100;
 - every one of those sources is linked in the article;
 - the featured image came from `find_images` + `upload_image` (licence and credit known);
 - the 4 required skills are installed (humanizer, find-skills, content-strategy, copywriting) and you list
@@ -18,11 +24,14 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 - at least 3 `h2` sections, a "Sources" heading, and an FAQ section (except news and fact checks);
 - at least 2 links to our own posts once the site has a few posts;
 - no machine-sounding phrases ("delve", "in today's fast-paced world", "rich tapestry" …);
-- the rules of the article type (history and biography: 4 sources and real dates; news: the date;
+- the rules of the article type (history and biography: real dates from at least 3 years; news: the date;
   fact check: a verdict; health and money: a not-advice line);
 - the article has at least 500 words and the site has no post with the same title.
 
 `create_post` also requires a summary, a meta description (50–200 characters) and 3 to 6 tags.
+
+**Effort.** The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as
+much as possible, start with effort "maximum" or min_sources. Maximum means 8 sources from 6 sites and 10 lookups of 4 kinds.
 
 Changing the article after the check means checking again. Don't try to get around this: fix what it reports.
 
@@ -51,8 +60,9 @@ Otherwise: **Choose the topic from what people search for and talk about now; th
 
 Collect 3 to 5 candidate topics, in this order:
 
-1. **What is on top now:** search the web for what people are searching for and discussing today and in the last 30 days.
-2. **What is coming:** dated events, anniversaries, releases and announcements in the next few weeks.
+1. **What is on top now:** call `find_trends`, and search the web for what people are searching for and discussing today and in the last 30 days.
+2. **What is coming:** dated events, anniversaries, releases and announcements in the next few weeks
+   (`find_trends` lists round anniversaries).
 3. **The subject map** (`get_playbook` part `subjects`): areas the site covers least (few posts in their
    categories), so that over time we cover every field: technology, science, maths, history, how
    companies started, people who made history, entertainment, viral stories, sports and more.
@@ -97,13 +107,23 @@ Install no optional skill without the user's yes.
 
 ## 3. Research
 
-- Use at least 3 independent, reliable sources. Prefer primary ones: studies, official data,
+- **Search in more than one place.** Use your own web search, and the `research` tool: `wikipedia` for the overview and its
+  references, `openalex`, `crossref`, `arxiv` and `pubmed` for papers, `openlibrary` and `internet_archive` for books and old
+  newspapers, `news` for current reports. Ask several different questions, also ones that could prove you wrong.
+  `market_data` gives dated exchange rates and economic figures.
+- Ask the user before anything that costs money, every time. (`web_search` in the research tool uses the user's own paid key.)
+- Never scrape a search engine or get around a bot check. If a page can't be read, use another source.
+- Use at least 5 independent, reliable sources from 4 different sites. Prefer primary ones: studies, official data,
   original reporting, the organisation itself. Note each source's date.
+- Open every source you cite with read_source: check_article refuses sources you never opened.
+- Videos are extra: they don't count as sources unless you can open and quote an official transcript page.
+- Say what is disputed. When good sources disagree, give both and who says what.
 - For anything that changes quickly, check what happened in the last 30 days.
 - Find at least 2 concrete numbers with their sources. Articles that cite sources and give
   statistics are more likely to be quoted by AI search engines.
 - **Never invent facts, numbers, quotes, people or links.** The same goes for studies, experts and dates. Open every link you will
   cite. If you cannot confirm something, leave it out, or say it is unconfirmed when readers need to know that.
+- Every number and date must be on one of your source pages, or be listed in derived_numbers with its working.
 - The user's own experience needs no source, but the article must say it is theirs.
 - For every source, keep its URL and **one sentence copied exactly from the page** that supports
   what you write. `check_article` opens the page and looks for that sentence. Pages that only show
@@ -216,8 +236,9 @@ Never download a web image with curl, wget, a browser or a script: only this MCP
      the user which category you would add.
 
    `list_tags`: reuse 3 to 6 existing tags, preferring tags with good lift in the report.
-2. Call `check_article` with the ARTICLE ID (`article_id`), the final title, article_type, subject, content,
-   image_id, sources (url + exact quote), skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
+2. Check every fact again before you save: reopen the source, compare the wording, and look for a second source for
+   anything surprising. Then call `check_article` with the ARTICLE ID (`article_id`), the final title, article_type, subject, content,
+   image_id, sources (url + exact quote), derived_numbers, skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
 3. Call `create_post` with the same title and content, summary, category_id, tags, image_id,
    meta_title, meta_description, meta_keywords, slug and the `verification_id`.
 4. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.

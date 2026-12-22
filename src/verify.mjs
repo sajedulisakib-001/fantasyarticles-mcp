@@ -5,7 +5,9 @@ import { createHash, randomBytes } from 'node:crypto';
 import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
 import { creditFor } from './images.mjs';
-import { knownArticle } from './session.mjs';
+import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
+import { checkNumbers } from './numbers.mjs';
+import { sourceClass, countingSources, isStrong, qualityScore } from './quality.mjs';
 import { missingRequiredSkills, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
 
@@ -86,11 +88,18 @@ async function checkSource(src, { fetchPage, ownSite }) {
   if (!normalizeText(page.text).includes(quote)) {
     return { ...out, reason: 'the quote was not found on the page: copy a sentence exactly as it appears (pages that only load text with JavaScript cannot be checked; use another source)' };
   }
-  return { url: src.url, status: 'verified', site, final_url: page.finalUrl };
+  return { url: src.url, status: 'verified', site, class: sourceClass(page.finalUrl || src.url), final_url: page.finalUrl };
 }
 
+/** Subjects and types where at least one source must be primary or scholarly. */
+const STRONG_SUBJECTS = ['history', 'science', 'space', 'mathematics', 'health', 'environment_nature'];
+const STRONG_TYPES = ['history', 'biography'];
+
+/** The article's text without its Sources list (addresses and titles there are not claims). */
+const claimsText = (content) => pageText(content.replace(/<h2\b[^>]*>\s*(?:<[^>]+>)*\s*(?:sources|references)\b[\s\S]*?<\/h2>[\s\S]*?(?=<h2\b|$)/i, ''));
+
 /**
- * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?}} input
+ * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?, derived_numbers?}} input
  * @param {{client, siteUrl?, fetchPage?}} deps
  */
 export async function checkArticle(input, { client, siteUrl, fetchPage = defaultFetchPage }) {
@@ -99,6 +108,11 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   const content = articleHtml(input.content);
   const text = pageText(content);
   const ownSite = siteUrl ? siteOf(siteUrl) : null;
+
+  // The article must have been started with start_article (so the agent received the checklist and rules).
+  const article = getArticle(input.article_id);
+  if (!article) errors.push('Unknown article_id: call start_article first, follow its checklist, and pass the ARTICLE ID it gives you.');
+  const targets = article?.targets || targetsFor();
 
   // Sources: open each page and find each quote (a page may be given more than once, with different quotes).
   const pages = new Map();
@@ -113,12 +127,28 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   if (failed.length) {
     errors.push(`${failed.length} source quote(s) not verified: fix them, or remove them together with the claims they were meant to support (see sources).`);
   }
-  if (verified.length < LIMITS.sources) {
-    errors.push(`Only ${verified.length} source(s) verified; at least ${LIMITS.sources} sources are needed whose pages open and contain the quoted text. Fix or replace the failed ones (see sources).`);
+  const counting = countingSources(verified);
+  const sites = new Set(counting.map((s) => s.site));
+  if (counting.length < targets.sources) {
+    errors.push(`Only ${counting.length} source(s) count; at least ${targets.sources} sources are needed whose pages open and contain the quoted text`
+      + `${verified.length > counting.length ? ' (videos and social posts don\'t count, and only one encyclopaedia page does)' : ''}. Fix or replace the failed ones (see sources).`);
+  } else if (sites.size < targets.sites) {
+    errors.push(`The verified sources come from ${sites.size} site(s); use at least ${targets.sites} different sites.`);
   }
-  const sites = new Set(verified.map((s) => s.site));
-  if (verified.length >= LIMITS.sources && sites.size < LIMITS.sites) {
-    errors.push(`The verified sources come from ${sites.size} site(s); use at least ${LIMITS.sites} different sites.`);
+  if ((STRONG_SUBJECTS.includes(input.subject) || STRONG_TYPES.includes(input.article_type)) && !verified.some((s) => isStrong(s.class))) {
+    errors.push('This subject needs at least one primary or scholarly source (an official body, a museum or archive, a university, a paper). '
+      + 'Find one with the research tool (openalex, crossref, pubmed, internet_archive).');
+  }
+
+  // Research receipts: the agent looked things up and really opened what it cites.
+  const receipts = article ? receiptsOf(article) : { lookups: 0, kinds: [], queries: 0, pages_opened: 0 };
+  if (article) {
+    if (receipts.lookups < targets.lookups || receipts.kinds.length < targets.kinds || receipts.queries < 2) {
+      errors.push(`Not enough research: ${receipts.lookups} lookups of ${receipts.kinds.length} kind(s) (${receipts.kinds.join(', ') || 'none'}); this article needs at least `
+        + `${targets.lookups} lookups of ${targets.kinds} kinds with different questions. Use find_trends, research and market_data with this article_id, and use what you find.`);
+    }
+    const unread = verified.filter((s) => !wasOpened(article, s.url) && !wasOpened(article, s.final_url));
+    if (unread.length) errors.push(`Open these sources with read_source and read them before you cite them: ${unread.map((s) => s.url).join(', ')}`);
   }
   const links = [...content.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
   for (const s of verified) {
@@ -147,11 +177,6 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     errors.push('Run the humanizer skill on the final draft and list it in skills_used (name and purpose), with every other skill you used.');
   }
 
-  // The article must have been started with start_article (so the agent received the checklist and rules).
-  if (!knownArticle(input.article_id)) {
-    errors.push('Unknown article_id: call start_article first, follow its checklist, and pass the ARTICLE ID it gives you.');
-  }
-
   // Structure the playbook asks for.
   const headings = [...content.matchAll(/<h([23])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => ({ level: m[1], text: pageText(m[2]) }));
   const h2s = headings.filter((h) => h.level === '2');
@@ -175,10 +200,19 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   // Rules of the article type and sensitive subjects (playbook part "article_types").
   const type = input.article_type;
   const years = new Set(text.match(YEAR) || []);
-  if (type === 'history' || type === 'biography') {
-    if (verified.length < LIMITS.historySources) errors.push(`A ${type} article needs at least ${LIMITS.historySources} sources (${verified.length} verified so far).`);
-    if (years.size < LIMITS.historyYears) errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years (found ${years.size}). Add a short timeline.`);
+  if ((type === 'history' || type === 'biography') && years.size < LIMITS.historyYears) {
+    errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years (found ${years.size}). Add a short timeline.`);
   }
+
+  // Numbers and dates: each one is on a source page, in the market data, in the user's own material, or worked out from those.
+  const pageTexts = (await Promise.all(verified.map((v) => cachedFetch(v.url)))).filter((p) => p.ok).map((p) => p.text);
+  const numbers = checkNumbers(`${input.title}. ${claimsText(content)}`, { pages: [...pageTexts, ...(article?.data || [])], material: article?.material, derived: input.derived_numbers });
+  if (numbers.unknown.length) {
+    errors.push(`These numbers or dates are on none of your source pages: ${numbers.unknown.slice(0, 20).join(', ')}. Correct them, cite the page that has them, `
+      + 'remove them, or, if you worked one out, list it in derived_numbers with the working.');
+  }
+  if (numbers.badDerived.length) errors.push(`derived_numbers must show the working from numbers on your sources: ${numbers.badDerived.join(', ')}.`);
+  if (numbers.own.length) warnings.push(`These numbers are only in the user's own material: ${numbers.own.join(', ')}. Check them if you can, and say in the text that they are the user's.`);
   if ((type === 'news' || type === 'fact_check') && !years.size && !MONTH.test(text)) {
     errors.push('Say when it happened: a news or fact-check article must give the date (for example "On 12 March 2026 …").');
   }
@@ -222,7 +256,14 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     warnings.push('Could not check the site for a post with the same title.');
   }
 
-  const result = { passed: errors.length === 0, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
+  // Quality score: the benchmark uses the same one.
+  const quality = qualityScore({ sources: counting, sites: sites.size, targets, receipts, numbers, text, content, machinePhrases: hits.length });
+  if (quality.total < quality.needed) {
+    errors.push(`Quality score ${quality.total} of 100; at least ${quality.needed} is needed. To raise it: ${quality.improve.slice(0, 3).join('; ')}.`);
+  }
+  if (article) article.checks++;
+
+  const result = { passed: errors.length === 0, quality, receipts, checks: article?.checks, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
   if (result.passed) {
     result.verification_id = recordVerification({ content, imageId: input.image_id, credit });
     result.next_step = 'Call create_post with exactly this title and content, the same image_id and this verification_id. Any change to the content needs a new check_article.';
