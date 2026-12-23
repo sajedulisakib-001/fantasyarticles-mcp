@@ -85,6 +85,7 @@ Do this before researching, for every article.
 5. **Check before you offer** (see "Safety check" below). Popularity is not safety.
 6. **Ask.** Tell the user what the skill adds to this article, where it comes from, its licence, what it
    costs or needs (API keys), what it can do on their computer, and the install command.
+   Ask the user before anything that costs money, every time.
    **Install only after the user says yes to that exact skill.** Install no optional skill without the user's yes.
 7. **Install narrowly.** Install for this project: `npx skills add <owner/repo@skill>`. Add `-g` (all
    projects) only if the user asks. Don't add `-y` (skip confirmation) unless the user agreed to that skill.
@@ -103,10 +104,10 @@ If no optional skill fits, write the article with the required skills and the pl
 | Honest persuasion (curiosity, social proof, reciprocity) | marketing-psychology | Free. Never fake urgency or proof. |
 | Removing machine-sounding phrases | humanizer | Free. Required: run it on every final draft. |
 | What people are saying right now (last 30 days) | last30days | Contacts Reddit, X, YouTube, Hacker News and the web. Check the repository for keys first. |
-| Long, cited background research on a complex topic | deep-research | Paid: `GEMINI_API_KEY`, about $2 to $5 and 2 to 10 minutes per report. |
+| Long, cited background research on a complex topic | deep-research | Optional extra on top of the MCP's own research tools. Paid: `GEMINI_API_KEY`, about $2 to $5 and 2 to 10 minutes per report. |
 | Science, health or data articles: papers, statistics, datasets | claude-scientific-skills | Install or use only the sub-skills the article needs. Never use **autoskill** (it watches the screen). **research-lookup** sends queries to outside services: ask first. Some parts need API keys. |
 | AI and machine-learning topics (models, training, benchmarks) | ai-research-skills | For technical accuracy on AI articles. Engineering-heavy: use it to check facts, not to pad the article. |
-| A generated featured image | imagegen | Paid: `OPENAI_API_KEY`. Written for Codex, so paths need adapting. |
+| A generated illustration | imagegen | A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or documentary photo. Paid: `OPENAI_API_KEY`. Written for Codex, so paths need adapting. |
 | Sharing posts for each platform | social-content | Free. Drafts only, the user posts. |
 | LinkedIn posts in the user's personal voice | social-media-skills | Builds a voice profile first. Best when the user promotes articles on LinkedIn. |
 | SEO check of an article or the site | claude-seo | Large bundle. Best for an occasional audit, not every article. |

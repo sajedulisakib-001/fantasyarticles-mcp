@@ -3,7 +3,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createClient } from './client.mjs';
 import { registerTools } from './tools.mjs';
+import { registerResearch } from './research.mjs';
+import { fetchPage } from './netguard.mjs';
+import { registerImageTools } from './imageTools.mjs';
 import { registerPlaybook } from './playbook.mjs';
+import { acceptTextValues } from './lenient.mjs';
 import { RULES } from './rules.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
@@ -20,10 +24,11 @@ const BASE_INSTRUCTIONS =
       + 'Four skills are required before any article: humanizer, find-skills, content-strategy and copywriting. If any is missing, '
       + 'ask the user the Yes/No question from start_article step 0; install them on Yes, and write no article on No '
       + '(never "manually" instead of the skills). '
-      + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} When the site can't be reached, `
+      + `${RULES.effort.text} ${RULES.paid.text} `
+      + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} ${RULES.noOwnCsv.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `
-      + 'Use list_categories before create_post or create_category. Upload images first, then pass image_id. '
+      + 'Use list_categories before create_post or create_category. Upload images first (find_images, fetch_image, upload_image), then pass image_id and paste the html of the others into the content. '
       + 'Post content is the article body only, an HTML fragment (p, h2, h3, lists, links, images, tables): never a whole page with <html>, <head>, <body>, <header>, <footer> or <h1>. '
       + 'To move posts to another copy of the site, use export_posts_csv and tell the owner to use Admin → Bulk Post Upload. '
       + 'If create_post answers NOT POSTED, the site could not be reached or refused the request: do not retry in a loop; '
@@ -37,8 +42,11 @@ export const INSTRUCTIONS = instructionsFor();
 
 export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
+  acceptTextValues(server);
   const client = createClient({ siteUrl, token });
   registerTools(server, client, { manualDir, remote, siteUrl });
+  registerResearch(server, { fetchPage, remote });
+  registerImageTools(server, { remote, defaultDir: manualDir });
   registerPlaybook(server, { client, remote });
   return server;
 }
