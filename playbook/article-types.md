@@ -40,6 +40,7 @@ How or why something works (science, technology, money, the body …).
 
 What just happened, and why it matters.
 
+- For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
 - Say when it happened, in the article itself ("On 12 March 2026 …"). **(checked: a date or year must appear)**
 - Use the original source (the statement, the study, the official announcement) plus established reporting.
   Never use a single social-media post as the only source. **(checked: at least 2 source pages from this year)**
@@ -108,4 +109,8 @@ A complete overview of a topic for beginners.
   claim about its own product is called a claim.
 - **Entertainment, music, gaming:** official announcements and trade press. No rumours, nothing about private lives.
   **(checked: a warning)**
+- **Mathematics, and any worked example:** numbers you make up to explain something need no source, but the same paragraph, list
+  item or table row must say so: "Suppose you save $1,000 …", "Imagine …" or "Worked example". In mathematics, lines with a
+  calculation count as examples too. Real figures always need a source. Do each calculation a second way.
+- **Ancient and natural history:** centuries, BC/AD dates and "million years ago" count as dates.
 - **Finance and business:** central banks, regulators, company reports; dated figures, no forecasts presented as fact.

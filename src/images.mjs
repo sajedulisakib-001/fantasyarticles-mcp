@@ -2,6 +2,7 @@
 // museums …) and keeps only licences a site that earns money may use: CC0, Public Domain Mark, CC BY, CC BY-SA.
 // No NC (non-commercial) and no ND (the site resizes and crops images). Every image keeps its credit.
 import { createHash, randomBytes } from 'node:crypto';
+import { politeFetch } from './polite.mjs';
 
 const OPENVERSE = 'https://api.openverse.org/v1/images/';
 const LICENCES = { cc0: 'CC0', pdm: 'Public Domain Mark', by: 'CC BY', 'by-sa': 'CC BY-SA' };
@@ -46,26 +47,60 @@ export function downloadSize(url, width, height) {
   return { url: `${m[1]}/thumb/${m[2]}/${m[3]}/1280px-${m[3]}`, width: 1280, height: height ? Math.round((height * 1280) / width) : null };
 }
 
-/**
- * Searches Openverse for images allowed on the site.
- * @returns {Promise<Array<{image_ref, title, creator, license, license_url, source_page, image_url, width, height, credit}>>}
- */
-export async function searchImages(query, { fetchImpl = fetch, page = 1 } = {}) {
+const ask = async (url, fetchImpl) => {
+  const res = await politeFetch(url, { headers: { Accept: 'application/json', 'User-Agent': 'FantasyArticles-MCP image search' } }, { fetchImpl, timeout: 15000 });
+  if (!res.ok) throw Object.assign(new Error(`The image search answered HTTP ${res.status}`), { code: 'image_search_failed' });
+  return res.json();
+};
+
+async function fromOpenverse(query, page, fetchImpl) {
   const url = new URL(OPENVERSE);
   url.searchParams.set('q', query);
   url.searchParams.set('license', Object.keys(LICENCES).join(','));
   url.searchParams.set('page_size', '12');
   url.searchParams.set('page', String(page));
   url.searchParams.set('mature', 'false');
-  const res = await fetchImpl(url.href, {
-    headers: { Accept: 'application/json', 'User-Agent': 'FantasyArticles-MCP image search' },
-    signal: AbortSignal.timeout(15000),
+  return (await ask(url.href, fetchImpl)).results || [];
+}
+
+/** Wikimedia Commons, in the same form as Openverse. Files whose licence isn't one of ours are left out. */
+async function fromCommons(query, page, fetchImpl) {
+  const url = new URL('https://commons.wikimedia.org/w/api.php');
+  for (const [k, v] of Object.entries({ action: 'query', generator: 'search', gsrnamespace: 6, gsrsearch: `${query} filetype:bitmap`, gsrlimit: 12, gsroffset: (page - 1) * 12,
+    prop: 'imageinfo', iiprop: 'url|size|extmetadata', format: 'json', formatversion: 2 })) url.searchParams.set(k, String(v));
+  const pages = (await ask(url.href, fetchImpl)).query?.pages || [];
+  return [...pages].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap((p) => {
+    const i = p.imageinfo?.[0];
+    const meta = (k) => String(i?.extmetadata?.[k]?.value ?? '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
+    const name = meta('License').toLowerCase();
+    const cc = name.match(/^cc-(by-sa|by)-(\d\.\d)(-[a-z]+)?$/);
+    const license = cc ? cc[1] : name.startsWith('cc0') || name === 'cc-zero' ? 'cc0' : /^(pd|public domain)/.test(name) ? 'pdm' : null;
+    if (!license || !i.url) return [];
+    const link = { cc0: 'https://creativecommons.org/publicdomain/zero/1.0/', pdm: 'https://creativecommons.org/publicdomain/mark/1.0/' }[license];
+    return [{ title: String(p.title).replace(/^File:/, '').replace(/\.[a-z]+$/i, '').replace(/_/g, ' '), url: i.url.split('?')[0], width: i.width, height: i.height, creator: meta('Artist').slice(0, 120),
+      license, license_version: cc?.[2], license_url: link || meta('LicenseUrl').replace(/^http:/, 'https:') || `https://creativecommons.org/licenses/${license}/${cc[2]}/`, foreign_landing_url: i.descriptionurl }];
   });
-  if (!res.ok) throw Object.assign(new Error(`The image search answered HTTP ${res.status}`), { code: 'image_search_failed' });
-  const data = await res.json();
+}
+
+/**
+ * Searches Openverse for images allowed on the site; Wikimedia Commons when Openverse is busy or finds nothing.
+ * @returns {Promise<Array<{image_ref, title, creator, license, license_url, source_page, image_url, width, height, credit}>>}
+ */
+export async function searchImages(query, { fetchImpl = fetch, page = 1 } = {}) {
+  let results = [];
+  let problem;
+  for (const search of [fromOpenverse, fromCommons]) {
+    try {
+      results = await search(query, page, fetchImpl);
+    } catch (err) {
+      problem ??= err;
+    }
+    if (results.length) break;
+  }
+  if (!results.length && problem) throw problem;
 
   const out = [];
-  for (const r of data.results || []) {
+  for (const r of results) {
     if (!LICENCES[r.license] || !r.url || !r.foreign_landing_url) continue;
     const type = String(r.filetype || r.url.split('?')[0].split('.').pop() || '').toLowerCase();
     if (type && !FILE_TYPES.includes(type)) continue;

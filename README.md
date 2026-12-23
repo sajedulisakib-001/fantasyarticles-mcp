@@ -71,6 +71,15 @@ server (or your app), because new rules apply only after a restart. If you chang
 refuses to overwrite them and the AI tells you. (ChatGPT and other remote apps can't do this: whoever runs the
 server updates it.)
 
+**When the MCP isn't running.** The setup also adds a small `fantasyarticles` skill to your app (all apps except Claude
+Desktop), because an agent can't read this server's own rules while it is off. The rule for agents:
+
+If the user asks for anything from FantasyArticles and its MCP tools are missing or not answering, start the MCP
+yourself before anything else: run `npm run wake` in the MCP folder and follow what it prints. Never answer that the
+MCP isn't running without trying this, and never do the work without the MCP instead.
+
+You can run `npm run wake` yourself too. It only checks and repairs; your app still has to load the server.
+
 The sections below show what the setup writes, if you prefer to do it by hand. Replace
 `/path/to/fantasyarticles-mcp` with this folder, and `node` with its full path if your app can't find it.
 
@@ -250,7 +259,7 @@ is offline they go into the CSV (column `content_image_urls`, site version 3.2.0
 
 ### Research sources
 
-Free, no keys: Wikipedia, OpenAlex, Crossref, arXiv, PubMed, Open Library, Internet Archive, GDELT news, World Bank and
+Free, no keys: Wikipedia, OpenAlex, Crossref, arXiv, PubMed, Open Library, Internet Archive, Wikipedia Current events, Hacker News, GDELT news, World Bank and
 European Central Bank rates. Optional keys in the MCP's `.env`:
 
 | Key | Adds | Cost |
