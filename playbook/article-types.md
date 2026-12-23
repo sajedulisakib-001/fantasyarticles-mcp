@@ -40,6 +40,7 @@ How or why something works (science, technology, money, the body …).
 
 What just happened, and why it matters.
 
+- For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
 - Say when it happened, in the article itself ("On 12 March 2026 …"). **(checked: a date or year must appear)**
 - Use the original source (the statement, the study, the official announcement) plus established reporting.
   Never use a single social-media post as the only source. **(checked: at least 2 source pages from this year)**

@@ -78,6 +78,10 @@ export const RULES = {
     text: 'Every price, rate or market figure needs its date ("as of …") and its source.',
     in: ['checklist', 'playbook/article-types.md'],
   },
+  latestFirst: {
+    text: 'For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/article-types.md', 'playbook/your-article.md'],
+  },
   neverInvent: {
     text: 'Never invent facts, numbers, quotes, people or links.',
     in: ['checklist', 'playbook/article-of-the-day.md'],

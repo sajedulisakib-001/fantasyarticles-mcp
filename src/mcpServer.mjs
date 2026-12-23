@@ -7,6 +7,7 @@ import { registerResearch } from './research.mjs';
 import { fetchPage } from './netguard.mjs';
 import { registerImageTools } from './imageTools.mjs';
 import { registerPlaybook } from './playbook.mjs';
+import { acceptTextValues } from './lenient.mjs';
 import { RULES } from './rules.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
@@ -41,6 +42,7 @@ export const INSTRUCTIONS = instructionsFor();
 
 export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
+  acceptTextValues(server);
   const client = createClient({ siteUrl, token });
   registerTools(server, client, { manualDir, remote, siteUrl });
   registerResearch(server, { fetchPage, remote });

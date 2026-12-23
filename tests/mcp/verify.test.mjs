@@ -278,8 +278,8 @@ test('health_and_money_need_a_not_advice_line', async () => {
   for (const subject of ['health', 'money']) {
     assert.ok((await check({ subject })).errors.some((e) => /not .*advice/i.test(e)), subject);
   }
-  assert.equal((await check({ subject: 'health', content: withSources('<p>This is not medical advice; ask a doctor.</p>') })).passed, true);
-  assert.equal((await check({ subject: 'money', content: withSources('<p>This article is not financial advice.</p>') })).passed, true);
+  assert.equal((await check({ subject: 'health', sources: [...SOURCES, EXTRA], content: withSources('<p>This is not medical advice; ask a doctor.</p>') })).passed, true);
+  assert.equal((await check({ subject: 'money', sources: [...SOURCES, EXTRA], content: withSources('<p>This article is not financial advice.</p>') })).passed, true);
 });
 
 test('type_and_subject_are_required_and_known', async () => {
@@ -427,4 +427,18 @@ test('unseen_small_and_generated_images', async () => {
   rememberCredit(903, ownCredit('Photo by X'), { urls: [url], generated: true });
   assert.equal((await check({ content, images_checked: images })).passed, true);
   assert.ok((await check({ content, images_checked: images, subject: 'history' })).errors.some((e) => /AI-generated/.test(e)));
+});
+
+// ---- From a real run: sources listed but never checked, and changing a post that exists ----
+test('every_outside_link_is_a_checked_source', async () => {
+  const d = await check({ content: CONTENT.replace('</ul>', '<li><a href="https://unread.example/report">Never opened</a></li></ul>') });
+  assert.ok(d.errors.some((e) => /not verified sources: https:\/\/unread\.example\/report/.test(e)), JSON.stringify(d.errors));
+});
+
+test('changing_a_post_is_not_a_repeat_of_itself', async () => {
+  existingTitles = ['Why octopuses have three hearts'];
+  assert.ok((await check()).errors.some((e) => /existing post #100/.test(e)));
+  const d = await check({ post_id: 100 });
+  assert.equal(d.passed, true, JSON.stringify(d.errors));
+  assert.match(d.next_step, /update_post with id 100/);
 });

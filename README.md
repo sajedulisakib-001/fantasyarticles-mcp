@@ -250,7 +250,7 @@ is offline they go into the CSV (column `content_image_urls`, site version 3.2.0
 
 ### Research sources
 
-Free, no keys: Wikipedia, OpenAlex, Crossref, arXiv, PubMed, Open Library, Internet Archive, GDELT news, World Bank and
+Free, no keys: Wikipedia, OpenAlex, Crossref, arXiv, PubMed, Open Library, Internet Archive, Wikipedia Current events, Hacker News, GDELT news, World Bank and
 European Central Bank rates. Optional keys in the MCP's `.env`:
 
 | Key | Adds | Cost |

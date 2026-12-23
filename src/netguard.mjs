@@ -225,11 +225,55 @@ async function openPublic(url, { lookup, fetchImpl, headers = PAGE_HEADERS }) {
   return { reason: 'too many redirects' };
 }
 
+const PDF_BYTES = 12 * 1024 * 1024;
+const PDF_PAGES = 80;
+
+/** The whole body, or null when it is larger than max or stops halfway. */
+async function readBytes(res, max) {
+  const chunks = [];
+  let size = 0;
+  try {
+    for await (const c of res.body) {
+      size += c.length;
+      if (size > max) return null;
+      chunks.push(c);
+    }
+  } catch {
+    return null;
+  }
+  return Buffer.concat(chunks);
+}
+
+/** The text of the first pages of a PDF, or null (scanned, broken, or the optional PDF reader is not installed). */
+async function pdfText(file) {
+  let doc;
+  try {
+    const { getDocumentProxy } = await import('unpdf');
+    doc = await getDocumentProxy(new Uint8Array(file), { isEvalSupported: false, verbosity: 0 });
+    let out = '';
+    for (let n = 1; n <= Math.min(doc.numPages, PDF_PAGES); n++) {
+      const { items } = await (await doc.getPage(n)).getTextContent();
+      out += `${items.map((i) => (i.str ?? '') + (i.hasEOL ? ' ' : '')).join('')} `;
+    }
+    return out.replace(/\s+/g, ' ').trim() || null;
+  } catch {
+    return null;
+  } finally {
+    await doc?.destroy?.();
+  }
+}
+
 export async function fetchPage(url, { lookup = defaultLookup, fetchImpl } = {}) {
   const opened = await openPublic(url, { lookup, fetchImpl });
   if (!opened.res) return { ok: false, ...opened };
   const { res } = opened;
   const type = (res.headers.get('content-type') || '').toLowerCase();
+  if (type.startsWith('application/pdf')) {
+    const file = await readBytes(res, PDF_BYTES);
+    const text = file && await pdfText(file);
+    if (!text) return { ok: false, status: res.status, reason: 'this PDF is too large or has no readable text; use an HTML page as the source' };
+    return { ok: true, status: res.status, finalUrl: opened.url, text };
+  }
   if (type && !/text\/html|application\/xhtml|text\/plain/.test(type)) {
     return { ok: false, status: res.status, reason: `not a web page (${type.split(';')[0]}); use an HTML page as the source` };
   }

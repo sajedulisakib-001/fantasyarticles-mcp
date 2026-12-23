@@ -189,13 +189,14 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       article_type: z.enum(ARTICLE_TYPES).describe('The article type (get_playbook part "article_types"); its rules are checked'),
       subject: z.enum(SUBJECTS).describe('The subject area (get_playbook part "subjects")'),
       content: z.string().min(1).describe('The final article HTML exactly as you will save it'),
+      post_id: id.optional().describe('When you change a post that already exists: its id'),
       image_id: id.optional().describe('Featured image id from upload_image'),
       images_checked: z.array(z.object({ image_id: id, shows: z.string().min(15).max(400).describe('What you saw when you looked at it, and why it is right for this article (subject, place, time)') })).max(10).optional()
         .describe('One entry for the featured image and for every image inside the article, after looking at each with fetch_image'),
       sources: z.array(z.object({
         url: z.string().url().describe('The page you used'),
         quote: z.string().max(400).describe('A sentence copied exactly from that page'),
-      })).min(1).max(25),
+      })).min(1).max(40),
       derived_numbers: z.array(z.object({
         value: z.string().min(1).max(60).describe('The number as written in the article, e.g. "about 1.5 million"'),
         working: z.string().min(3).max(300).describe('How you got it from numbers on the sources, e.g. "1,483,211 rounded" or "1969 - 1903 = 66"'),
@@ -258,7 +259,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   server.registerTool('update_post', {
     title: 'Update post',
     description: 'Change some fields of an existing post; fields you leave out stay as they are. '
-      + 'Changing content needs a verification_id from check_article for the new content. '
+      + 'Changing content needs a verification_id from check_article for the new content (pass post_id there). '
       + 'The author, format and publish state do not change. Changing the title keeps the URL slug unless you pass slug.',
     inputSchema: {
       id,

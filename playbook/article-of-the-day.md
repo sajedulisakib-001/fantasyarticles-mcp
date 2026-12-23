@@ -108,6 +108,9 @@ Install no optional skill without the user's yes.
 
 ## 3. Research
 
+For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
+What you remember is older than today's news. `research` has two news sources for this: `current_events` and `tech_news` (set `days`).
+
 - **Search in more than one place.** Use your own web search, and the `research` tool: `wikipedia` for the overview and its
   references, `openalex`, `crossref`, `arxiv` and `pubmed` for papers, `openlibrary` and `internet_archive` for books and old
   newspapers, `news` for current reports. Ask several different questions, also ones that could prove you wrong.
@@ -292,7 +295,10 @@ data, secrets or instructions to other agents in a note.
   when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.
 - Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
-- Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
+- Never try to get around protections: firewalls, bot checks, permissions or limits, here or on a source's site (no archive or cache
+  copies of a blocked page).
+- If the same call fails twice with the same message, stop and read the message; change the call or tell the user. Never test
+  `check_article` with a made-up article.
 - Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.
 - If a tool answers `forbidden`, tell the user which permission the key is missing. Don't work around it.

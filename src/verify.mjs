@@ -11,6 +11,7 @@ import { sourceClass, countingSources, isStrong, qualityScore } from './quality.
 import { missingRequiredSkills, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
 import { subjectChecks } from './subjects.mjs';
+import { newestDate, daysSince } from './dates.mjs';
 
 /** Article types (playbook part "article_types") and subject keys (part "subjects"). */
 export const ARTICLE_TYPES = ['history', 'biography', 'explainer', 'news', 'fact_check', 'how_to', 'list', 'comparison', 'guide'];
@@ -158,6 +159,16 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     }
   }
 
+  // Every link to another site is a checked source: an article must not list sources nobody verified.
+  const checkedLinks = [...content.replace(/<figure\b[\s\S]*?<\/figure>/gi, '').matchAll(/<a\b[^>]*\bhref\s*=\s*["'](https?:[^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const unchecked = [...new Set(checkedLinks)].filter((l) => {
+    try { if (siteOf(l) === ownSite) return false; } catch { /* a broken address is reported too */ }
+    return !verified.some((s) => sameUrl(l, s.url) || (s.final_url && sameUrl(l, s.final_url)));
+  });
+  if (unchecked.length) {
+    errors.push(`${unchecked.length} link(s) in the article are not verified sources: ${unchecked.slice(0, 10).join(', ')}. Open each with read_source and add it to sources with a quote, or remove the link and what it supports.`);
+  }
+
   // Featured image with a known credit.
   let credit = null;
   if (input.image_id === undefined || input.image_id === null) {
@@ -237,6 +248,10 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   // Numbers and dates: each one is on a source page, in the market data, in the user's own material, or worked out from those.
   const pageTexts = (await Promise.all(verified.map((v) => cachedFetch(v.url)))).filter((p) => p.ok).map((p) => p.text);
+  if (type === 'news') {
+    const newest = pageTexts.map((t) => newestDate(t)).filter(Boolean).sort().at(-1);
+    if (newest && daysSince(newest) > 7) warnings.push(`Your newest source page is from ${newest}. Search the last 7 days again, by country and in the local languages, before you call this up to date.`);
+  }
   const numbers = checkNumbers(`${input.title}. ${claimsText(content)}`, { pages: [...pageTexts, ...(article?.data || [])], material: article?.material, derived: input.derived_numbers });
   if (numbers.unknown.length) {
     errors.push(`These numbers or dates are on none of your source pages: ${numbers.unknown.slice(0, 20).join(', ')}. Correct them, cite the page that has them, `
@@ -286,7 +301,7 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   try {
     const found = await client.get('/posts', { q: String(input.title).slice(0, 100) });
     const items = found?.items || [];
-    const twin = items.find((p) => similarTitle(p.title, input.title));
+    const twin = items.find((p) => String(p.id) !== String(input.post_id) && similarTitle(p.title, input.title));
     if (twin) errors.push(`Too similar to existing post #${twin.id} "${twin.title}": choose a new angle and title.`);
   } catch {
     warnings.push('Could not check the site for a post with the same title.');
@@ -302,7 +317,8 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   const result = { passed: errors.length === 0, quality, receipts, checks: article?.checks, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
   if (result.passed) {
     result.verification_id = recordVerification({ content, imageId: input.image_id, credit });
-    result.next_step = 'Call create_post with exactly this title and content, the same image_id and this verification_id. Any change to the content needs a new check_article.';
+    result.next_step = `Call ${input.post_id ? `update_post with id ${input.post_id}` : 'create_post'} with exactly this title and content, the same image_id and this verification_id`
+      + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and meta_description'}. Any change to the content needs a new check_article.`;
   } else {
     result.next_step = 'Fix every error, then call check_article again with the corrected article.';
   }
