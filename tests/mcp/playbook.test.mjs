@@ -11,6 +11,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
 import { registerPlaybook, PLAYBOOK_DIR } from '../../src/playbook.mjs';
+import { REQUIRED_SKILLS, REQUIRED_SKILLS_QUESTION } from '../../src/skills.mjs';
+import { INSTRUCTIONS } from '../../src/mcpServer.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const REPORT = {
@@ -154,7 +156,8 @@ test('check_connection_bad_key_explains', async () => {
 test('playbook_resources', async () => {
   const { resources } = await mcp.listResources();
   const uris = resources.map((r) => r.uri).sort();
-  assert.deepEqual(uris, ['fantasyarticles://playbook', 'fantasyarticles://playbook/article-types', 'fantasyarticles://playbook/setup',
+  assert.deepEqual(uris, ['fantasyarticles://examples/csv-example', 'fantasyarticles://examples/csv-template',
+    'fantasyarticles://playbook', 'fantasyarticles://playbook/article-types', 'fantasyarticles://playbook/images', 'fantasyarticles://playbook/setup',
     'fantasyarticles://playbook/skills', 'fantasyarticles://playbook/subjects', 'fantasyarticles://playbook/your-article']);
   const main = await mcp.readResource({ uri: 'fantasyarticles://playbook' });
   assert.equal(main.contents[0].mimeType, 'text/markdown');
@@ -171,7 +174,7 @@ test('article_of_the_day_prompt', async () => {
   assert.match(t, /information gain/i);
   assert.match(t, /get_content_insights/);
   const plain = await mcp.getPrompt({ name: 'article_of_the_day', arguments: {} });
-  assert.match(plain.messages[0].content.text, /choose the topic from the report/i);
+  assert.match(plain.messages[0].content.text, /No topic was given: find one as step 2 describes/);
 });
 
 test('setup_agent_prompt', async () => {
@@ -389,4 +392,130 @@ test('subject_keys_in_the_map_match_the_checker', async () => {
   const t = readFileSync(join(PLAYBOOK_DIR, 'subjects.md'), 'utf8');
   const inMap = [...t.matchAll(/^\| [^|]+\(`([a-z_]+)`\) \|/gm)].map((m) => m[1]);
   assert.deepEqual([...inMap].sort(), [...SUBJECTS].sort());
+});
+
+// ---- Required skills: one Yes/No question, install on Yes, no article on No ----
+test('checklist_starts_with_the_required_skills_gate', async () => {
+  for (const args of [{ mode: 'article_of_the_day' }, { mode: 'my_article', topic: 'My garden', info: 'notes' }]) {
+    const t = toolText(await mcp.callTool({ name: 'start_article', arguments: args }));
+    inOrder(t, ['0. REQUIRED SKILLS', REQUIRED_SKILLS_QUESTION, '1. TOPIC']);
+    for (const name of REQUIRED_SKILLS) assert.ok(t.includes(name), name);
+    assert.match(t, /Yes/);
+    assert.match(t, /\bNo\b/);
+    assert.match(t, /wait for the answer/i);
+    assert.match(t, /required_skills_installed/);
+  }
+});
+
+test('playbook_files_require_the_four_skills', () => {
+  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  assert.match(skills, /## Required skills/);
+  for (const name of REQUIRED_SKILLS) assert.ok(skills.includes(name), name);
+  for (const f of ['skills.md', 'setup.md']) {
+    const t = readFileSync(join(PLAYBOOK_DIR, f), 'utf8');
+    assert.ok(t.includes(REQUIRED_SKILLS_QUESTION), `${f} quotes the question word for word`);
+    assert.doesNotMatch(t, /without them\.|playbook alone|follow the playbook without them|no extra skills/i, f);
+  }
+  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
+  assert.doesNotMatch(aotd, /why none could be used|If the humanizer skill is installed/);
+  assert.match(aotd, /required skills/i);
+});
+
+test('server_instructions_name_the_required_skills', () => {
+  for (const name of REQUIRED_SKILLS) assert.ok(INSTRUCTIONS.includes(name), name);
+  assert.match(INSTRUCTIONS, /Yes\/No/);
+});
+
+// ---- Update check: once per session the agent pulls the MCP's latest version from GitHub ----
+test('instructions_tell_local_agents_to_check_for_an_mcp_update', async () => {
+  const { instructionsFor, VERSION, MCP_FOLDER } = await import('../../src/mcpServer.mjs');
+  const pkg = JSON.parse(readFileSync(join(MCP_FOLDER, 'package.json'), 'utf8'));
+  assert.equal(VERSION, pkg.version);
+  const local = instructionsFor({ remote: false });
+  assert.ok(local.includes(`git -C "${MCP_FOLDER}" pull --ff-only`), local);
+  assert.match(local, /before your first task/i);
+  assert.match(local, /npm install/);
+  assert.match(local, /restart/i);
+  assert.equal(INSTRUCTIONS, local);
+  // A remote server runs elsewhere: its agents can't update it, and its folder is not theirs to see.
+  assert.doesNotMatch(instructionsFor({ remote: true }), /git -C|pull --ff-only/);
+});
+
+test('check_connection_reports_the_mcp_version_and_update_command', async () => {
+  const { VERSION } = await import('../../src/mcpServer.mjs');
+  const d = JSON.parse(text(await mcp.callTool({ name: 'check_connection', arguments: {} })));
+  assert.equal(d.mcp.version, VERSION);
+  assert.match(d.mcp.update_check, /pull --ff-only/);
+});
+
+// ---- Setting up the required skills: the agent does it, asks before system changes, hands over what it can't do ----
+test('skills_rules_explain_how_to_install_and_hand_over', () => {
+  const t = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  const s = t.slice(t.indexOf('## Installing the required skills'));
+  assert.ok(t.includes('## Installing the required skills'));
+  for (const w of ['node -v', 'git --version', 'one skill at a time', 'exit code', 'EBADENGINE', 'nvm', 'warning',
+    'run it themselves', 'check again', 'new shell']) {
+    assert.ok(s.includes(w), w);
+  }
+  assert.match(s, /sandbox/);                         // never switch protections off to get past a block
+  assert.match(s, /without the four skills/);         // no "manual humanizer" instead of the skills
+});
+
+test('step_0_hands_over_instead_of_giving_up', async () => {
+  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
+  const step0 = t.slice(t.indexOf('0. REQUIRED SKILLS'), t.indexOf('1. TOPIC'));
+  assert.match(step0, /Installing the required skills/);
+  assert.match(step0, /exactly what to do/);
+  assert.match(step0, /check again/);
+  assert.match(step0, /Never write the article without/);
+  const setup = readFileSync(join(PLAYBOOK_DIR, 'setup.md'), 'utf8');
+  assert.match(setup, /Installing the required skills/);
+});
+
+// ---- Rules from a real session that went wrong ----
+test('unchecked_articles_are_never_handed_over', async () => {
+  assert.match(INSTRUCTIONS, /never give the user article text to publish by hand unless check_article passed/i);
+  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
+  const save = t.slice(t.indexOf('8. SAVE'), t.indexOf('9. REPORT'));
+  assert.match(save, /can't be reached/);
+  assert.match(save, /CSV/);
+  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
+  assert.match(aotd, /upload_image`? keeps the image/);
+});
+
+test('a_skill_counts_as_used_only_when_opened_and_followed', async () => {
+  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  assert.match(skills, /only if you opened its SKILL\.md/);
+  assert.match(skills, /say exactly what you did/i);
+  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
+  assert.match(t.slice(t.indexOf('2. SKILLS'), t.indexOf('3. RESEARCH')), /SKILL\.md/);
+});
+
+test('install_rules_cover_failed_installs_node_default_and_security_ratings', () => {
+  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
+  for (const w of ['Installation failed', 'nvm alias default 22', 'npx skills list', 'Critical', 'gh auth login']) assert.ok(skills.includes(w), w);
+  for (const f of ['skills.md', 'setup.md']) {
+    assert.doesNotMatch(readFileSync(join(PLAYBOOK_DIR, f), 'utf8'), /or its folder has a `?SKILL\.md`?/, f);
+  }
+});
+
+test('update_rule_never_discards_the_users_changes', () => {
+  assert.match(INSTRUCTIONS, /Never use git reset --hard/);
+});
+
+// ---- Bulk Post Upload CSV: a template and an example for the agent ----
+test('csv_template_and_example_are_readable_and_match_the_columns', async () => {
+  const { CSV_COLUMNS } = await import('../../src/manual.mjs');
+  const header = CSV_COLUMNS.map((c) => `"${c}"`).join(',');
+  for (const [uri, part] of [['fantasyarticles://examples/csv-template', 'csv_template'], ['fantasyarticles://examples/csv-example', 'csv_example']]) {
+    const res = (await mcp.readResource({ uri })).contents[0];
+    assert.equal(res.mimeType, 'text/csv');
+    assert.equal(res.text.split('\n')[0], header, uri);
+    const viaTool = toolText(await mcp.callTool({ name: 'get_playbook', arguments: { part } }));
+    assert.ok(viaTool.includes(header), part);
+  }
+  const example = toolText(await mcp.callTool({ name: 'get_playbook', arguments: { part: 'csv_example' } }));
+  assert.match(example, /Sailboat sailing during sunset/);
+  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
+  assert.match(aotd, /csv_example/);
 });

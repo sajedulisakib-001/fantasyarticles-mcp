@@ -187,11 +187,15 @@ test('update_post_unreachable_says_edit_manually', async () => {
   assert.equal(csvFiles().length, before);
 });
 
-test('upload_image_unreachable_says_add_by_hand', async () => {
+test('upload_image_unreachable_keeps_the_image_and_the_csv_says_where_it_is', async () => {
   const file = fileURLToPath(new URL('../fixtures/sample.jpg', import.meta.url));
   const r = await offline.callTool({ name: 'upload_image', arguments: { file_path: file, alt: 'Blue square', credit: 'Photo by the author' } });
-  assert.equal(r.isError, true);
-  assert.match(text(r), /add the image by hand/i);
+  assert.ok(!r.isError, text(r));
+  const img = JSON.parse(text(r));
+  assert.equal(img.offline, true);
+  const post = await offline.callTool({ name: 'create_post', arguments: verified({ title: 'Blue', content: '<p>Body.</p>', category_id: 1, image_id: img.id }) });
+  assert.match(text(post), /NOT POSTED/);
+  assert.ok(text(post).includes(file), 'the message says where the image is, to add it by hand');
 });
 
 test('read_tool_unreachable_keeps_plain_error', async () => {

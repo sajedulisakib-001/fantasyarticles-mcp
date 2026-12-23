@@ -20,7 +20,7 @@ Call `check_connection`.
 - **Not connected:** show the user the reason `check_connection` gives and the fix it suggests.
   You can still write: posts are saved as CSV files they upload by hand.
 
-Never ask the user to paste their API key into the chat. It belongs only in the MCP server's
+Never ask the user to paste their AI key into the chat. It belongs only in the MCP server's
 `.env` file, the MCP settings of their AI app, or (for ChatGPT) the MCP server's own sign-in page.
 
 ## 2. Read the playbook and the report
@@ -34,33 +34,49 @@ Never ask the user to paste their API key into the chat. It belongs only in the 
 
 Read the skills rules: `get_playbook` part `skills` (resource `fantasyarticles://playbook/skills`, same text).
 
+Four skills are required: **humanizer** (removes machine-sounding writing), **find-skills** (finds a skill
+for a particular article later), **content-strategy** (topic and angle) and **copywriting** (titles and hooks).
+They are free, need no API keys, and have MIT licences. Without them no article is written.
+
 1. **Check what your app can do.** Can you run shell commands (for `npx skills add`)? Does your app
-   have skills or plugins? If not (for example ChatGPT), tell the user that skills can't be installed
-   here, and that you will follow the playbook without them. Then go to step 3b.
+   have skills or plugins? If not (for example ChatGPT), tell the user that this app can't install the
+   required skills, so it can't write FantasyArticles articles, and that an app with skills (Claude Code,
+   Codex, Cursor, Gemini CLI, Antigravity, VS Code …) can. Then go to step 3b.
 2. **See what is already installed.** Look at your list of available skills (and run `npx skills list`
    if your app supports it). Tell the user which of these are installed: humanizer, find-skills,
    content-strategy, copywriting, marketing-psychology, social-content, last30days.
-3. **Recommend the starter set** that is missing: **humanizer** (removes machine-sounding writing),
-   **find-skills** (finds a skill for a particular article later), **copywriting** and
-   **content-strategy**. For each: what it adds, cost and API keys (these four need none), licence,
-   and the exact install command from the skills table.
-4. **Ask once, then install only what the user said yes to.** Install nothing without the user's clear yes. Use the exact command from the table
-   (`npx skills add …`, project scope; add `-g` only if the user wants it for every project).
-5. **Confirm each install worked:** the skill now appears in your skills list (or `npx skills list`),
-   and you can open its SKILL.md. If an install failed, show the user the error and the command to
-   run themselves. Never say a skill is installed until you have confirmed it.
+3. **If any required skill is missing, ask one Yes/No question.** Ask exactly this, as a Yes/No choice (your
+   app's question tool with the two options Yes and No; otherwise a message ending in "Yes / No"), and wait
+   for the answer:
+
+   > FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
+
+4. **Install nothing without the user's clear yes.** **Yes:** set them up yourself, as the skills rules'
+   section "Installing the required skills" describes: check node, npx and git first, ask with a warning
+   before changing anything outside this project, install one skill at a time (project scope; `-g` only if
+   the user wants it for every project), and hand over to the user what your app blocks or can't do.
+   **No:** install nothing, and tell the user that no article will be written until they say Yes.
+5. **Confirm each install worked:** the skill now appears in `npx skills list` (a folder alone is not
+   enough: an install that printed "Installation failed" failed). Never say a skill is installed until you
+   have confirmed it, and when the user has done a step for you, check again before you carry on.
 6. **Remember** which skills are installed (step 4 below), so every article uses them.
 
-Other skills from the table are offered only when an article needs them (start_article's SKILLS
-step). For every article you must tell `check_article` which skills you used, or why none could be
-used, so don't skip this.
+Optional skills from the table are offered only when an article needs them (start_article's SKILLS
+step), and installed only after the user's yes. For every article, `check_article` asks which skills you
+used and checks that the four required skills are installed.
+
+## 3a. Choose the image tool
+
+`check_connection` lists what works on this computer (`machine.image_options`). Tell the user the built-in editor is ready and
+free, and ask in one question whether they also want another tool (Canva or another online one, a desktop editor, or image
+generation). Offer only what can work here, set up only what they choose, and follow `get_playbook` part `images`.
 
 ## 3b. Two ways to ask for an article
 
 Tell the user they can ask in two ways:
 
 - **Article of the day** (`start_article` mode `article_of_the_day`, or the prompt `article_of_the_day`):
-  you choose the topic from what readers like (they may give a topic).
+  you find the topic from what people search for and talk about now (they may give a topic).
 - **Their own article** (`start_article` mode `my_article`, or the prompt `write_my_article`): they give the topic and their own facts, notes, links, experience, angle,
   audience and tone, and you build the article from their material.
 
@@ -73,7 +89,7 @@ rules: part `article_types`.
 ## 4. Remember the basics
 
 If your app has memory (or project instructions/rules files), save: the site language id, the categories that do best, the user's
-preferences (tone, topics to avoid, how often to post) and which optional skills are installed.
+preferences (tone, topics to avoid, how often to post) and which skills are installed.
 Don't save the API key or anything from `.env` files.
 
 ## 5. Daily use

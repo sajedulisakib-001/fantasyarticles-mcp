@@ -12,7 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
-import { searchImages, creditFor } from '../../src/images.mjs';
+import { searchImages, creditFor, downloadSize } from '../../src/images.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const fixture = (n) => fileURLToPath(new URL(`../fixtures/${n}`, import.meta.url));
@@ -149,8 +149,73 @@ test('local_file_needs_a_credit', async () => {
 
 test('remote_upload_is_image_ref_only', async () => {
   const tools = Object.fromEntries((await remoteMcp.listTools()).tools.map((t) => [t.name, t]));
-  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'image_ref']);
+  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'caption', 'image_ref']);
   const ref = json(await remoteMcp.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images[1].image_ref;
   const r = await remoteMcp.callTool({ name: 'upload_image', arguments: { image_ref: ref, alt: 'An old engraving of an octopus' } });
   assert.ok(!r.isError, text(r));
+});
+
+// ---- Site unreachable: the chosen image is kept, the check still works, and the CSV carries the image address ----
+test('offline_image_is_kept_checked_and_put_in_the_csv', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { verified } = await import('../helpers/verified.mjs');
+  const tmp = http.createServer();
+  await new Promise((r) => tmp.listen(0, '127.0.0.1', r));
+  const deadPort = tmp.address().port;
+  await new Promise((r) => tmp.close(r));
+  const dir = mkdtempSync(join(tmpdir(), 'fa-off-'));
+  const offline = await connect(`http://127.0.0.1:${deadPort}`, { manualDir: dir });
+  try {
+    const [img] = json(await offline.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images;
+    const up = await offline.callTool({ name: 'upload_image', arguments: { image_ref: img.image_ref, alt: 'An octopus' } });
+    assert.ok(!up.isError, text(up));
+    const data = json(up);
+    assert.equal(data.offline, true);
+    assert.ok(Number.isInteger(data.id) && data.id > 0);
+    assert.ok(creditFor(data.id), 'check_article can find the credit');
+    assert.match(data.note, /check_article/);
+
+    const post = await offline.callTool({ name: 'create_post', arguments: verified({ title: 'Octopus hearts', content: '<p>Body text.</p>',
+      category_id: 1, image_id: data.id }) });
+    assert.equal(post.isError, true);
+    const msg = text(post);
+    assert.match(msg, /NOT POSTED/);
+    assert.doesNotMatch(msg, /not in the CSV/);
+    const file = msg.match(/saved it as (\S+\.csv)/)[1];
+    const csv = readFileSync(file, 'utf8');
+    assert.ok(csv.includes('https://img.example/a.jpg'), 'the CSV has the image address for Bulk Post Upload');
+    assert.ok(csv.includes('Ann Diver'), 'and its credit');
+  } finally {
+    await offline.close();
+  }
+});
+
+test('offline_image_is_uploaded_when_the_site_is_back', async () => {
+  const { verified } = await import('../helpers/verified.mjs');
+  const tmp = http.createServer();
+  await new Promise((r) => tmp.listen(0, '127.0.0.1', r));
+  const deadPort = tmp.address().port;
+  await new Promise((r) => tmp.close(r));
+  const offline = await connect(`http://127.0.0.1:${deadPort}`, {});
+  let offlineId;
+  try {
+    const [img] = json(await offline.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images;
+    offlineId = json(await offline.callTool({ name: 'upload_image', arguments: { image_ref: img.image_ref, alt: 'An octopus' } })).id;
+  } finally {
+    await offline.close();
+  }
+  // The same server process, site reachable again: create_post uploads the kept image first, then saves the post with its real id.
+  const r = await mcp.callTool({ name: 'create_post', arguments: verified({ title: 'Octopus hearts', content: '<p>Body text.</p>',
+    category_id: 1, image_id: offlineId }) });
+  assert.ok(!r.isError, text(r));
+  assert.deepEqual(requests.map((q) => `${q.method} ${q.url.replace(/^.*\/api\/ai\/v1/, '')}`), ['POST /images', 'POST /posts']);
+  assert.equal(requests[0].body.url, 'https://img.example/a.jpg');
+  assert.ok(requests[1].body.image_id < 1e9, 'the post uses the real image id from the site');
+});
+
+test('wikimedia_originals_use_a_standard_thumbnail_size', () => {
+  const u = 'https://upload.wikimedia.org/wikipedia/commons/e/ef/Printing_Press-01ASD.jpg';
+  assert.deepEqual(downloadSize(u, 4000, 3000), { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/Printing_Press-01ASD.jpg/1280px-Printing_Press-01ASD.jpg', width: 1280, height: 960 });
+  assert.equal(downloadSize(u, 1000, 800).url, u);
+  assert.equal(downloadSize('https://live.staticflickr.com/1/a.jpg', 4000, 3000).width, 4000);
 });
