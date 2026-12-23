@@ -105,6 +105,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   /** The body to save: cleaned content plus the image credit (caption and a line under the article). */
   const withCredit = (body, v) => {
     if (v.imageId && (body.image_id === undefined || body.image_id === null)) body.image_id = Number(v.imageId);
+    Object.assign(body, v.seo); // The checked search title, description and slug
     if (v.credit && body.content !== undefined) {
       body.content = `${body.content}\n${v.credit.html}`;
       body.image_description = v.credit.text.slice(0, 255);
@@ -199,6 +200,12 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       subject: z.enum(SUBJECTS).describe('The subject area (get_playbook part "subjects")'),
       content: z.string().min(1).describe('The final article HTML exactly as you will save it'),
       post_id: id.optional().describe('When you change a post that already exists: its id'),
+      seo: z.object({
+        focus_keyword: z.string().min(2).max(80).describe('The 2 to 5 words a reader would type to find this article; its words belong in the title, the first 100 words, the slug and both fields below'),
+        meta_title: z.string().min(1).max(255).describe('Title in search results: 25 to 60 characters'),
+        meta_description: z.string().min(1).max(500).describe('Text under it: 120 to 160 characters, what the reader will get'),
+        slug: z.string().min(1).max(255).describe('Page address: short, lowercase Latin letters, with hyphens'),
+      }).optional().describe('Required for a new article; create_post saves these fields'),
       image_id: id.optional().describe('Featured image id from upload_image'),
       images_checked: z.array(z.object({ image_id: id, shows: z.string().min(15).max(400).describe('What you saw when you looked at it, and why it is right for this article (subject, place, time)') })).max(10).optional()
         .describe('One entry for the featured image and for every image inside the article, after looking at each with fetch_image'),

@@ -145,6 +145,11 @@ What you remember is older than today's news. `research` has two news sources fo
 3. `meta_title`: up to 60 characters. `meta_description`: 140 to 155 characters, saying what the
    reader will get. `slug`: short, lowercase, the main keyword. `summary`: 1 to 2 sentences,
    under 200 characters.
+4. Choose one focus keyword: the 2 to 5 words a reader would type to find this article. Check with a search
+   what people ask and what the pages that answer it leave out, then answer that better.
+   Its words belong in the title, the first 100 words, the slug, `meta_title`, `meta_description` and, where it
+   reads naturally, one `h2`. Any order and any ending is fine. Never repeat it to please a search engine.
+   `check_article` checks all of this (`seo`), and `create_post` saves the checked fields.
 
 ## 5. Write the article
 

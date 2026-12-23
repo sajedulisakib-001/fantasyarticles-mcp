@@ -18,11 +18,11 @@ function article({ subject = 'science', article_type = 'explainer', extra = '' }
   const id = newArticleId('my_article', {});
   for (const [kind, source] of [['encyclopedia', 'wikipedia'], ['papers', 'openalex'], ['books', 'openlibrary']]) for (const query of ['one', 'two', 'three']) recordLookup(id, { kind, source, query });
   recordOpened(id, ...urls);
-  const content = `<p>It began in 1901. This is not medical advice: ask a doctor. This is not financial advice.</p><p>Verdict: true.</p><p>${'People ask about it and the answer is short and clear. '.repeat(55)}</p>`
+  const content = `<p>What people ask about it: it began in 1901. This is not medical advice: ask a doctor. This is not financial advice.</p><p>Verdict: true.</p><p>${'Many readers want to know this, and the answer is short and clear. '.repeat(55)}</p>`
     + `<h2>How did it begin?</h2><p>It changed in 1950 and in ${YEAR}.</p>${extra}<h2>What is it like now?</h2><p>It is widely known.</p>`
     + '<figure><img src="https://site.example/802.jpg" alt="The subject today"><figcaption>Today. Image: Photo by B.</figcaption></figure>'
     + `<h2>FAQ</h2><h3>Is it real?</h3><p>Yes.</p><h2>Sources</h2><ul>${urls.map((u) => `<li><a href="${u}">Source</a></li>`).join('')}</ul>`;
-  return { article_id: id, title: 'The story of a subject', subject, article_type, content, image_id: 801, images_checked: [801, 802].map((image_id) => ({ image_id, shows: 'The subject itself, today' })),
+  return { article_id: id, title: 'What people ask about it', seo: { focus_keyword: 'people ask', meta_title: 'What people ask about it today', meta_description: 'What people ask about it, how it began, what changed over the years and what it is like now, with a source for every fact.', slug: 'what-people-ask' }, subject, article_type, content, image_id: 801, images_checked: [801, 802].map((image_id) => ({ image_id, shows: 'The subject itself, today' })),
     sources: urls.map((url) => ({ url, quote: 'as the official record explains in detail' })), skills_used: [{ name: 'humanizer' }], required_skills_installed: ['humanizer', 'find-skills', 'content-strategy', 'copywriting'] };
 }
 const check = (a) => checkArticle(a, { client: { get: async () => ({ items: [] }) }, siteUrl: 'https://site.example', fetchPage: async (url) => ({ ok: true, finalUrl: url, text: PAGE }) });
