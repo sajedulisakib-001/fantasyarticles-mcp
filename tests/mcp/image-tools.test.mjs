@@ -23,7 +23,7 @@ const fetchFile = async (url) => (url.endsWith('.jpg') ? { ok: true, data: photo
 const folder = mkdtempSync(join(tmpdir(), 'fa-work-'));
 const ID = newArticleId('article_of_the_day');
 
-let site; let posted = []; let mcp; let offline; let remote; let nextId = 7000;
+let lose = false; let site; let posted = []; let mcp; let offline; let remote; let nextId = 7000;
 const connect = async (siteUrl, isRemote = false) => {
   const server = new McpServer({ name: 't', version: '0' });
   registerTools(server, createClient({ siteUrl, token: 'test-token-0123456789' }), { manualDir: folder, imagesFetch: openverse, remote: isRemote });
@@ -43,6 +43,11 @@ before(async () => {
       try { body = JSON.parse(Buffer.concat(chunks)); } catch { /* multipart */ }
       posted.push({ url: req.url, body });
       const id = nextId++;
+      if (req.url.endsWith('/posts') && body) {
+        const saved = lose ? { image_id: null, image_url: null, content: body.content.replace(/<img[^>]*>/g, '') } : { image_id: body.image_id, image_url: 'https://site.example/x.jpg', content: body.content };
+        res.setHeader('Content-Type', 'application/json');
+        return res.end(JSON.stringify({ ok: true, data: { id, ...saved } }));
+      }
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ ok: true, data: { id, url_big: `https://site.example/${id}-big.jpg` } }));
     });
@@ -120,4 +125,17 @@ test('offline_inside_images_go_to_the_csv_and_are_hosted_when_the_site_is_back',
   const saved = posted.find((p) => p.url.endsWith('/posts')).body;
   assert.match(saved.content, /src="https:\/\/site\.example\/\d+-big\.jpg"/);
   assert.ok(!saved.content.includes('img.example'));
+});
+
+test('a_post_that_lost_its_images_is_reported', async () => {
+  const [a, b] = await refs(mcp);
+  const top = (await call(mcp, 'upload_image', { image_ref: a, alt: 'A coral reef' })).d;
+  const inside = (await call(mcp, 'upload_image', { image_ref: b, alt: 'Another reef' })).d;
+  const args = () => verified({ title: 'Reefs', content: `<p>Text.</p>${inside.html}`, category_id: 1, image_id: top.id });
+  assert.deepEqual((await call(mcp, 'create_post', args())).d.images_in_post, { featured: true, inside_the_article: 1 });
+  lose = true;
+  const lost = (await call(mcp, 'create_post', args())).d;
+  lose = false;
+  assert.match(lost.IMAGE_PROBLEM, new RegExp(`featured image ${top.id} is not shown.*1 image\\(s\\) inside.*update_post`));
+  assert.equal(lost.images_in_post, undefined);
 });

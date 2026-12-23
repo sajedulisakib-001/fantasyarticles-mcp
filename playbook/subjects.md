@@ -45,6 +45,8 @@ How to use it:
 | Myths & fun facts (`myths_fun_facts`) | myths debunked, surprising facts, "why do we…" | Do goldfish really have a 3-second memory? | Fun Facts | research, fact-checkers, encyclopaedias with citations |
 | Law, politics & government (`law_politics`) | how laws work, elections explained, institutions (neutral only) | How a bill becomes law; how votes are counted | News › Explained | official government and court sources, election bodies |
 
+**Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.**
+
 Sensitive areas need extra care (the article types explain how): `health`, `money` and `law_politics`.
 Never take sides in politics, never give personal medical, financial or legal advice, and never write
 anything about a living person that the sources don't support.

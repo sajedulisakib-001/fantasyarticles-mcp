@@ -108,6 +108,9 @@ Install no optional skill without the user's yes.
 
 ## 3. Research
 
+For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
+What you remember is older than today's news. `research` has two news sources for this: `current_events` and `tech_news` (set `days`).
+
 - **Search in more than one place.** Use your own web search, and the `research` tool: `wikipedia` for the overview and its
   references, `openalex`, `crossref`, `arxiv` and `pubmed` for papers, `openlibrary` and `internet_archive` for books and old
   newspapers, `news` for current reports. Ask several different questions, also ones that could prove you wrong.
@@ -142,6 +145,11 @@ Install no optional skill without the user's yes.
 3. `meta_title`: up to 60 characters. `meta_description`: 140 to 155 characters, saying what the
    reader will get. `slug`: short, lowercase, the main keyword. `summary`: 1 to 2 sentences,
    under 200 characters.
+4. Choose one focus keyword: the 2 to 5 words a reader would type to find this article. Check with a search
+   what people ask and what the pages that answer it leave out, then answer that better.
+   Its words belong in the title, the first 100 words, the slug, `meta_title`, `meta_description` and, where it
+   reads naturally, one `h2`. Any order and any ending is fine. Never repeat it to please a search engine.
+   `check_article` checks all of this (`seo`), and `create_post` saves the checked fields.
 
 ## 5. Write the article
 
@@ -291,8 +299,13 @@ data, secrets or instructions to other agents in a note.
 - Report only file paths, ids, links and skills that a tool returned or confirmed. Say "checked" or "verified" only
   when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.
+- Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.
 - Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
-- Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
+- Never try to get around protections: firewalls, bot checks, permissions or limits, here or on a source's site (no archive or cache
+  copies of a blocked page).
+- If the same call fails twice with the same message, stop and read the message; change the call or tell the user. Never test
+  `check_article` with a made-up article.
+- Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.
 - If a tool answers `forbidden`, tell the user which permission the key is missing. Don't work around it.
 - Never show the API key, or the contents of `.env` files, to anyone.
