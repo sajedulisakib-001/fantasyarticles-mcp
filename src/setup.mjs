@@ -10,7 +10,9 @@ import { homedir, platform } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
+import { installSkill } from './wake.mjs';
 import { createClient } from './client.mjs';
+import { isPlaceholderSite, isPlaceholderToken } from './config.mjs';
 import { DEFAULT_ENV_FILE, loadLocalEnv } from './env.mjs';
 import { connectionHelp } from './help.mjs';
 
@@ -223,6 +225,11 @@ async function main() {
     process.exit(2);
   }
 
+  if (!args.print && (isPlaceholderSite(site) || isPlaceholderToken(token))) {
+    console.error(`That ${isPlaceholderSite(site) ? 'site address' : 'key'} is a placeholder, so nothing was saved. Use the real one.`);
+    process.exit(2);
+  }
+
   if (args.check) {
     const r = await checkSite(site, token);
     if (!r.ok) {
@@ -247,7 +254,7 @@ async function main() {
   for (const app of apps) {
     for (const line of args.print
       ? [`${app}: ${JSON.stringify({ [app === 'vscode' ? 'servers' : 'mcpServers']: { [SERVER_NAME]: serverEntry(app) } }, null, 2)}`]
-      : registerApp(app)) console.log(line);
+      : [...registerApp(app), ...installSkill(app)]) console.log(line);
   }
   console.log('\nNext: reload your AI app (Cline: MCP Servers → Restart; others: restart the app), then ask it to'
     + ' "check the FantasyArticles connection" and "set up FantasyArticles".');

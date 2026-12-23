@@ -38,10 +38,17 @@ at telling the user what to do.
    your app's settings), and adds the server to your app's MCP settings, backing up any file it changes.
    For an app that isn't listed, run it without `--app` (it saves the `.env` and prints the JSON to add), then add
    that local (stdio) server to your app's MCP settings yourself.
+   Never put placeholder values, the site address or the key in an app's MCP settings: npm run setup saves them.
 5. **Reload your MCP servers** (Cline: MCP Servers → Restart, or reload the VS Code window; other apps: restart the
    app). If you can't reload yourself, tell the user that this one step is theirs.
 6. **Check it:** call the `check_connection` tool, then `start_article` with mode `setup`, and follow what it returns.
    Tell the user what you set up and what their key allows.
+
+## When the MCP isn't running
+
+If the user asks for anything from FantasyArticles and its MCP tools are missing or not answering, start the MCP
+yourself before anything else: run `npm run wake` in the MCP folder and follow what it prints. Never answer that the
+MCP isn't running without trying this, and never do the work without the MCP instead.
 
 ## If the setup or check_connection reports a problem
 

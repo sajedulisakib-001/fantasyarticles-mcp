@@ -1,13 +1,18 @@
 // check_article: verifies an article before it may be saved on the site. Each source page is opened and must
 // contain the exact quote the agent gives for it, so invented facts and links fail. Passing articles get a
 // verification_id that create_post/update_post require; it is tied to the checked content and image.
+import { checkSeo } from './seo.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
-import { creditFor } from './images.mjs';
-import { knownArticle } from './session.mjs';
+import { creditFor, imageInfo, imageByUrl } from './images.mjs';
+import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
+import { checkNumbers } from './numbers.mjs';
+import { sourceClass, countingSources, isStrong, qualityScore } from './quality.mjs';
 import { missingRequiredSkills, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
+import { subjectChecks } from './subjects.mjs';
+import { newestDate, daysSince } from './dates.mjs';
 
 /** Article types (playbook part "article_types") and subject keys (part "subjects"). */
 export const ARTICLE_TYPES = ['history', 'biography', 'explainer', 'news', 'fact_check', 'how_to', 'list', 'comparison', 'guide'];
@@ -21,6 +26,8 @@ const AI_PHRASES = ['delve', "in today's fast-paced world", "in today's digital 
   'a myriad of', 'plays a crucial role', 'in conclusion', 'seamlessly', 'look no further', 'harness the power', "let's dive",
   'dive into the world', 'at the end of the day', 'stands as a', 'serves as a beacon', 'the world of', 'buckle up'];
 const YEAR = /\b(1[0-9]{3}|20[0-9]{2})\b/g;
+/** Dates of any era: "312 BC", "AD 79", "the 9th century", "66 million years ago". */
+const OLD_DATE = /\b\d[\d,.]*\s?(?:BCE?|CE|AD)\b|\bAD\s?\d{1,4}\b|\b(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)[- ](?:century|millennium)(?:\s(?:BCE?|CE|AD))?|\b\d[\d,.]*\s(?:(?:thousand|million|billion)\s)?years ago\b/gi;
 const MONTH = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 const NOT_ADVICE = {
   health: /not (?:medical|health) advice|(?:ask|consult|see|talk to) (?:a|your) (?:doctor|pharmacist|health ?care|gp|physician)/i,
@@ -86,11 +93,32 @@ async function checkSource(src, { fetchPage, ownSite }) {
   if (!normalizeText(page.text).includes(quote)) {
     return { ...out, reason: 'the quote was not found on the page: copy a sentence exactly as it appears (pages that only load text with JavaScript cannot be checked; use another source)' };
   }
-  return { url: src.url, status: 'verified', site, final_url: page.finalUrl };
+  return { url: src.url, status: 'verified', site, class: sourceClass(page.finalUrl || src.url), final_url: page.finalUrl };
+}
+
+/** Subjects and types where at least one source must be primary or scholarly. */
+const STRONG_SUBJECTS = ['history', 'science', 'space', 'mathematics', 'health', 'environment_nature'];
+const STRONG_TYPES = ['history', 'biography'];
+
+/** The article's text without its Sources list (addresses and titles there are not claims). */
+const claimsText = (content) => pageText(content.replace(/<h2\b[^>]*>\s*(?:<[^>]+>)*\s*(?:sources|references)\b[\s\S]*?<\/h2>[\s\S]*?(?=<h2\b|$)/i, ''));
+
+/** Subjects where a writer makes up numbers to explain something. */
+const EXAMPLE_SUBJECTS = ['mathematics', 'money', 'business', 'science', 'education_careers', 'technology', 'artificial_intelligence'];
+/**
+ * The content without its worked examples: paragraphs, rows and list items that say "suppose", "imagine" or "worked example",
+ * and in mathematics also calculations (with "=") and code. Their numbers are invented to explain and are on no source.
+ */
+export function withoutExamples(content, subject) {
+  if (!EXAMPLE_SUBJECTS.includes(subject)) return content;
+  return content.replace(/<(p|li|tr|pre|blockquote|figcaption)\b[^>]*>[\s\S]*?<\/\1>/gi, (block, tag) => {
+    const t = pageText(block);
+    return /\b(?:suppose|imagine|let['’]s say|worked example)\b/i.test(t) || (subject === 'mathematics' && (tag.toLowerCase() === 'pre' || /[=≈<>≤≥]/.test(t))) ? ' ' : block;
+  });
 }
 
 /**
- * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?}} input
+ * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?, derived_numbers?}} input
  * @param {{client, siteUrl?, fetchPage?}} deps
  */
 export async function checkArticle(input, { client, siteUrl, fetchPage = defaultFetchPage }) {
@@ -99,6 +127,11 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   const content = articleHtml(input.content);
   const text = pageText(content);
   const ownSite = siteUrl ? siteOf(siteUrl) : null;
+
+  // The article must have been started with start_article (so the agent received the checklist and rules).
+  const article = getArticle(input.article_id);
+  if (!article) errors.push('Unknown article_id: call start_article first, follow its checklist, and pass the ARTICLE ID it gives you.');
+  const targets = article?.targets || targetsFor();
 
   // Sources: open each page and find each quote (a page may be given more than once, with different quotes).
   const pages = new Map();
@@ -113,18 +146,44 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   if (failed.length) {
     errors.push(`${failed.length} source quote(s) not verified: fix them, or remove them together with the claims they were meant to support (see sources).`);
   }
-  if (verified.length < LIMITS.sources) {
-    errors.push(`Only ${verified.length} source(s) verified; at least ${LIMITS.sources} sources are needed whose pages open and contain the quoted text. Fix or replace the failed ones (see sources).`);
+  const counting = countingSources(verified);
+  const sites = new Set(counting.map((s) => s.site));
+  if (counting.length < targets.sources) {
+    errors.push(`Only ${counting.length} source(s) count; at least ${targets.sources} sources are needed whose pages open and contain the quoted text`
+      + `${verified.length > counting.length ? ' (videos and social posts don\'t count, and only one encyclopaedia page does)' : ''}. Fix or replace the failed ones (see sources).`);
+  } else if (sites.size < targets.sites) {
+    errors.push(`The verified sources come from ${sites.size} site(s); use at least ${targets.sites} different sites.`);
   }
-  const sites = new Set(verified.map((s) => s.site));
-  if (verified.length >= LIMITS.sources && sites.size < LIMITS.sites) {
-    errors.push(`The verified sources come from ${sites.size} site(s); use at least ${LIMITS.sites} different sites.`);
+  if ((STRONG_SUBJECTS.includes(input.subject) || STRONG_TYPES.includes(input.article_type)) && !verified.some((s) => isStrong(s.class))) {
+    errors.push('This subject needs at least one primary or scholarly source (an official body, a museum or archive, a university, a paper). '
+      + 'Find one with the research tool (openalex, crossref, pubmed, internet_archive).');
+  }
+
+  // Research receipts: the agent looked things up and really opened what it cites.
+  const receipts = article ? receiptsOf(article) : { lookups: 0, kinds: [], queries: 0, pages_opened: 0 };
+  if (article) {
+    if (receipts.lookups < targets.lookups || receipts.kinds.length < targets.kinds || receipts.queries < 2) {
+      errors.push(`Not enough research: ${receipts.lookups} lookups of ${receipts.kinds.length} kind(s) (${receipts.kinds.join(', ') || 'none'}); this article needs at least `
+        + `${targets.lookups} lookups of ${targets.kinds} kinds with different questions. Use find_trends, research and market_data with this article_id, and use what you find.`);
+    }
+    const unread = verified.filter((s) => !wasOpened(article, s.url) && !wasOpened(article, s.final_url));
+    if (unread.length) errors.push(`Open these sources with read_source and read them before you cite them: ${unread.map((s) => s.url).join(', ')}`);
   }
   const links = [...content.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
   for (const s of verified) {
     if (!links.some((l) => sameUrl(l, s.url) || (s.final_url && sameUrl(l, s.final_url)))) {
       errors.push(`Link this source in the article's Sources section: ${s.url}`);
     }
+  }
+
+  // Every link to another site is a checked source: an article must not list sources nobody verified.
+  const checkedLinks = [...content.replace(/<figure\b[\s\S]*?<\/figure>/gi, '').matchAll(/<a\b[^>]*\bhref\s*=\s*["'](https?:[^"']+)["']/gi)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const unchecked = [...new Set(checkedLinks)].filter((l) => {
+    try { if (siteOf(l) === ownSite) return false; } catch { /* a broken address is reported too */ }
+    return !verified.some((s) => sameUrl(l, s.url) || (s.final_url && sameUrl(l, s.final_url)));
+  });
+  if (unchecked.length) {
+    errors.push(`${unchecked.length} link(s) in the article are not verified sources: ${unchecked.slice(0, 10).join(', ')}. Open each with read_source and add it to sources with a quote, or remove the link and what it supports.`);
   }
 
   // Featured image with a known credit.
@@ -136,20 +195,45 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     if (!credit) errors.push(`Image ${input.image_id} was not uploaded with upload_image in this session, so its licence and credit are unknown. Use find_images + upload_image.`);
   }
 
+  // Images inside the article, and what the agent saw in each image.
+  const inside = [];
+  for (const [tag] of content.matchAll(/<img\b[^>]*>/gi)) {
+    const src = (tag.match(/\bsrc\s*=\s*["']([^"']*)["']/i)?.[1] || '').replace(/&amp;/g, '&');
+    const alt = tag.match(/\balt\s*=\s*"([^"]*)"|\balt\s*=\s*'([^']*)'/i);
+    const img = imageByUrl(src);
+    if (!img) { errors.push(`The image ${src || '(no address)'} was not uploaded with upload_image: use the html that upload_image returns, never a direct web link.`); continue; }
+    if (((alt?.[1] ?? alt?.[2]) || '').trim().length < 5) errors.push(`Image ${img.id} in the article needs alt text that says what it shows.`);
+    if (inside.some((i) => i.id === img.id)) errors.push(`Image ${img.id} is in the article twice.`);
+    else inside.push(img);
+    const figure = [...content.matchAll(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi)].map((m) => m[0]).find((f) => f.includes(tag));
+    const caption = figure ? pageText(figure.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1] || '') : '';
+    const text = pageText(creditFor(img.id)?.line || '');
+    if (!text || !normalizeText(caption).includes(normalizeText(text))) errors.push(`Image ${img.id} needs its caption with the credit: use the html that upload_image returned (${text}).`);
+  }
+  const featured = credit ? imageInfo(input.image_id) : null;
+  if (featured && inside.some((i) => i.id === featured.id)) errors.push('The featured image is already shown at the top of the post: use a different image inside the article.');
+  const used = [featured, ...inside].filter((i, n, all) => i && all.findIndex((x) => x?.id === i.id) === n);
+  if (used.length < targets.imagesMin) errors.push(`The article has ${used.length} image(s); use at least ${targets.imagesMin}: the featured image and ${targets.imagesMin - 1} or more inside the article.`);
+  if (used.length > targets.imagesMax) warnings.push(`${used.length} images: more than ${targets.imagesMax} slows the page. Keep the ones that explain something.`);
+  const seen = new Map((input.images_checked || []).map((c) => [String(c.image_id), c.shows]));
+  for (const i of used) {
+    if (!i.viewed) errors.push(`You have not looked at image ${i.id}: open it with fetch_image, make sure it shows the right subject, place and time, then upload it again.`);
+    else if (!seen.has(i.id)) errors.push(`Say what image ${i.id} shows in images_checked, after looking at it.`);
+    if (i.width && i.width < 600) errors.push(`Image ${i.id} is only ${i.width} pixels wide: use one of at least 600 (1200 is better).`);
+    if (i.generated && (STRONG_TYPES.includes(input.article_type) || ['news', 'fact_check'].includes(input.article_type) || ['history', 'world_news', 'biographies'].includes(input.subject))) {
+      errors.push(`Image ${i.id} is AI-generated: history, biography, news and fact-check articles use real pictures only.`);
+    }
+  }
+
   // Skills: the required ones are installed, and the humanizer was run on the draft.
   const missing = missingRequiredSkills(input.required_skills_installed);
   if (missing.length) {
     errors.push(`Required skills not installed: ${missing.join(', ')}. Ask the user the Yes/No question from start_article step 0, `
       + 'install them on Yes and list all four in required_skills_installed. On No, write no article.');
   }
-  const used = (input.skills_used || []).map((s) => skillName(s?.name)).filter(Boolean);
-  if (!used.includes('humanizer')) {
+  const skills = (input.skills_used || []).map((s) => skillName(s?.name)).filter(Boolean);
+  if (!skills.includes('humanizer')) {
     errors.push('Run the humanizer skill on the final draft and list it in skills_used (name and purpose), with every other skill you used.');
-  }
-
-  // The article must have been started with start_article (so the agent received the checklist and rules).
-  if (!knownArticle(input.article_id)) {
-    errors.push('Unknown article_id: call start_article first, follow its checklist, and pass the ARTICLE ID it gives you.');
   }
 
   // Structure the playbook asks for.
@@ -174,11 +258,26 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   // Rules of the article type and sensitive subjects (playbook part "article_types").
   const type = input.article_type;
-  const years = new Set(text.match(YEAR) || []);
-  if (type === 'history' || type === 'biography') {
-    if (verified.length < LIMITS.historySources) errors.push(`A ${type} article needs at least ${LIMITS.historySources} sources (${verified.length} verified so far).`);
-    if (years.size < LIMITS.historyYears) errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years (found ${years.size}). Add a short timeline.`);
+  const years = new Set([...(text.match(YEAR) || []), ...(text.match(OLD_DATE) || []).map((d) => d.toLowerCase())]);
+  if ((type === 'history' || type === 'biography') && years.size < LIMITS.historyYears) {
+    errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years, centuries or other dates (found ${years.size}). Add a short timeline.`);
   }
+
+  // Numbers and dates: each one is on a source page, in the market data, in the user's own material, or worked out from those.
+  const pageTexts = (await Promise.all(verified.map((v) => cachedFetch(v.url)))).filter((p) => p.ok).map((p) => p.text);
+  if (type === 'news') {
+    const newest = pageTexts.map((t) => newestDate(t)).filter(Boolean).sort().at(-1);
+    if (newest && daysSince(newest) > 7) warnings.push(`Your newest source page is from ${newest}. Search the last 7 days again, by country and in the local languages, before you call this up to date.`);
+  }
+  // A photo's own title in its credit ("IMG 6313") is not a claim of the article.
+  const claims = used.reduce((t, i) => t.replaceAll(pageText(creditFor(i.id)?.line || '') || '\0', ' '), claimsText(withoutExamples(content, input.subject)));
+  const numbers = checkNumbers(`${input.title}. ${claims}`, { pages: [...pageTexts, ...(article?.data || [])], material: article?.material, derived: input.derived_numbers });
+  if (numbers.unknown.length) {
+    errors.push(`These numbers or dates are on none of your source pages: ${numbers.unknown.slice(0, 20).join(', ')}. Correct them, cite the page that has them, `
+      + 'remove them, or, if you worked one out, list it in derived_numbers with the working.');
+  }
+  if (numbers.badDerived.length) errors.push(`derived_numbers must show the working from numbers on your sources: ${numbers.badDerived.join(', ')}.`);
+  if (numbers.own.length) warnings.push(`These numbers are only in the user's own material: ${numbers.own.join(', ')}. Check them if you can, and say in the text that they are the user's.`);
   if ((type === 'news' || type === 'fact_check') && !years.size && !MONTH.test(text)) {
     errors.push('Say when it happened: a news or fact-check article must give the date (for example "On 12 March 2026 …").');
   }
@@ -192,6 +291,16 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   }
   if (input.subject === 'mathematics') warnings.push('Check every calculation a second way before saving.');
   if (input.subject === 'law_politics') warnings.push('Keep it neutral: official sources first, both sides where there are sides.');
+
+  // Rules of the subject: religion, wars, money, news, entertainment.
+  const subject = subjectChecks({ title: input.title, content, text: claimsText(content), subject: input.subject, type, pages: pageTexts, imagesChecked: input.images_checked });
+  errors.push(...subject.errors);
+  warnings.push(...subject.warnings);
+
+  // Search: the keyword and the fields of the search result.
+  const seo = checkSeo({ title: input.title, content, text, seo: input.seo, updating: Boolean(input.post_id) });
+  errors.push(...seo.errors);
+  warnings.push(...seo.warnings);
 
   // Length and structure.
   const wordCount = text ? text.split(' ').length : 0;
@@ -216,16 +325,24 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   try {
     const found = await client.get('/posts', { q: String(input.title).slice(0, 100) });
     const items = found?.items || [];
-    const twin = items.find((p) => similarTitle(p.title, input.title));
+    const twin = items.find((p) => String(p.id) !== String(input.post_id) && similarTitle(p.title, input.title));
     if (twin) errors.push(`Too similar to existing post #${twin.id} "${twin.title}": choose a new angle and title.`);
   } catch {
     warnings.push('Could not check the site for a post with the same title.');
   }
 
-  const result = { passed: errors.length === 0, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
+  // Quality score: the benchmark uses the same one.
+  const quality = qualityScore({ sources: counting, sites: sites.size, targets, receipts, numbers, text, content, machinePhrases: hits.length, images: used });
+  if (quality.total < quality.needed) {
+    errors.push(`Quality score ${quality.total} of 100; at least ${quality.needed} is needed. To raise it: ${quality.improve.slice(0, 3).join('; ')}.`);
+  }
+  if (article) article.checks++;
+
+  const result = { passed: errors.length === 0, quality, receipts, checks: article?.checks, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
   if (result.passed) {
-    result.verification_id = recordVerification({ content, imageId: input.image_id, credit });
-    result.next_step = 'Call create_post with exactly this title and content, the same image_id and this verification_id. Any change to the content needs a new check_article.';
+    result.verification_id = recordVerification({ content, imageId: input.image_id, credit, seo: seo.fields });
+    result.next_step = `Call ${input.post_id ? `update_post with id ${input.post_id}` : 'create_post'} with exactly this title and content, the same image_id and this verification_id`
+      + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and the same meta_description (the checked SEO fields are the ones saved)'}. Any change to the content needs a new check_article.`;
   } else {
     result.next_step = 'Fix every error, then call check_article again with the corrected article.';
   }
@@ -236,9 +353,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
  * Records a passed check for this exact (already cleaned) content and image; returns its verification_id.
  * Only checkArticle calls this in the server.
  */
-export function recordVerification({ content, imageId, credit = null }) {
+export function recordVerification({ content, imageId, credit = null, seo = {} }) {
   const id = `ver_${randomBytes(16).toString('base64url')}`;
-  verifications.set(id, { contentHash: hashOf(content), imageId: String(imageId), credit, expires: Date.now() + VERIFY_TTL });
+  verifications.set(id, { contentHash: hashOf(content), imageId: String(imageId), credit, seo, expires: Date.now() + VERIFY_TTL });
   while (verifications.size > MAX_VERIFICATIONS) verifications.delete(verifications.keys().next().value);
   return id;
 }
@@ -254,7 +371,7 @@ export function peekVerification(id, content, imageId) {
   if (imageId !== undefined && imageId !== null && String(imageId) !== v.imageId) {
     return { ok: false, reason: `image_id ${imageId} is not the image that was checked (${v.imageId}).` };
   }
-  return { ok: true, imageId: v.imageId, credit: v.credit };
+  return { ok: true, imageId: v.imageId, credit: v.credit, seo: v.seo };
 }
 
 /** A verification is used once: after the post is saved. */

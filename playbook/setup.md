@@ -65,6 +65,12 @@ Optional skills from the table are offered only when an article needs them (star
 step), and installed only after the user's yes. For every article, `check_article` asks which skills you
 used and checks that the four required skills are installed.
 
+## 3a. Choose the image tool
+
+`check_connection` lists what works on this computer (`machine.image_options`). Tell the user the built-in editor is ready and
+free, and ask in one question whether they also want another tool (Canva or another online one, a desktop editor, or image
+generation). Offer only what can work here, set up only what they choose, and follow `get_playbook` part `images`.
+
 ## 3b. Two ways to ask for an article
 
 Tell the user they can ask in two ways:

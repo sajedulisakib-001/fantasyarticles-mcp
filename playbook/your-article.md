@@ -29,6 +29,9 @@ write.
 
 ## 3. Check and complete
 
+For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
+When the user names a country, a period, a length or a language, follow it, and say in the report what you could not find.
+
 - Check every fact the user gave against a reliable source. If one looks wrong or out of date,
   say so and show the source. Don't publish it unchanged or silently "fix" it.
 - If a user's link is broken, unreliable or says something different, tell them.
@@ -60,6 +63,8 @@ Keep the user's voice. Reuse their words and examples where they are good, and d
 their personality into generic text.
 
 ## 6. Hand over
+
+Report only file paths, ids, links and skills that a tool returned or confirmed.
 
 Tell the user:
 
