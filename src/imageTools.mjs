@@ -53,6 +53,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     const img = lookupImageRef(a.image_ref);
     if (!img) return fail('validation_failed: Unknown or expired image_ref. Call find_images again.');
     const got = await fetchFile(img.url);
+    if (got.busy) return fail('The image host is busy (HTTP 429). Go on with another step, and open this same image again in a few minutes. Don\'t try many images one after another, and don\'t download it another way.');
     if (!got.ok) return fail(`Could not open this image: ${got.reason}. Choose another one from find_images; don't download it another way.`);
     try {
       const preview = await previewOf(got.data).catch(() => { throw new Error('The file is not a readable image. Choose another one.'); });

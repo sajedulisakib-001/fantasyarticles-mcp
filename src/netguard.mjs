@@ -281,9 +281,13 @@ export async function fetchPage(url, { lookup = defaultLookup, fetchImpl } = {})
 }
 
 /** Downloads a public image file (never from this computer or its network). @returns {Promise<{ok, data?: Buffer, reason?}>} */
-export async function fetchImageFile(url, { lookup = defaultLookup, fetchImpl, maxBytes = 30 * 1024 * 1024 } = {}) {
-  const opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
-  if (!opened.res) return { ok: false, reason: opened.reason };
+export async function fetchImageFile(url, { lookup = defaultLookup, fetchImpl, maxBytes = 30 * 1024 * 1024, retryAfterMs = 5000 } = {}) {
+  let opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
+  if (opened.status === 429) { // too busy: once more after a pause
+    await new Promise((r) => { setTimeout(r, retryAfterMs); });
+    opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
+  }
+  if (!opened.res) return { ok: false, reason: opened.reason, busy: opened.status === 429 };
   const type = (opened.res.headers.get('content-type') || '').toLowerCase();
   if (!/^image\/(jpe?g|png|webp)/.test(type)) return { ok: false, reason: `not a JPG, PNG or WEBP image (${type || 'unknown type'})` };
   const chunks = [];

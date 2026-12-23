@@ -1,6 +1,7 @@
 // check_article: verifies an article before it may be saved on the site. Each source page is opened and must
 // contain the exact quote the agent gives for it, so invented facts and links fail. Passing articles get a
 // verification_id that create_post/update_post require; it is tied to the checked content and image.
+import { checkSeo } from './seo.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
@@ -25,6 +26,8 @@ const AI_PHRASES = ['delve', "in today's fast-paced world", "in today's digital 
   'a myriad of', 'plays a crucial role', 'in conclusion', 'seamlessly', 'look no further', 'harness the power', "let's dive",
   'dive into the world', 'at the end of the day', 'stands as a', 'serves as a beacon', 'the world of', 'buckle up'];
 const YEAR = /\b(1[0-9]{3}|20[0-9]{2})\b/g;
+/** Dates of any era: "312 BC", "AD 79", "the 9th century", "66 million years ago". */
+const OLD_DATE = /\b\d[\d,.]*\s?(?:BCE?|CE|AD)\b|\bAD\s?\d{1,4}\b|\b(?:\d{1,2}(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)[- ](?:century|millennium)(?:\s(?:BCE?|CE|AD))?|\b\d[\d,.]*\s(?:(?:thousand|million|billion)\s)?years ago\b/gi;
 const MONTH = /\b(january|february|march|april|may|june|july|august|september|october|november|december)\b/i;
 const NOT_ADVICE = {
   health: /not (?:medical|health) advice|(?:ask|consult|see|talk to) (?:a|your) (?:doctor|pharmacist|health ?care|gp|physician)/i,
@@ -99,6 +102,20 @@ const STRONG_TYPES = ['history', 'biography'];
 
 /** The article's text without its Sources list (addresses and titles there are not claims). */
 const claimsText = (content) => pageText(content.replace(/<h2\b[^>]*>\s*(?:<[^>]+>)*\s*(?:sources|references)\b[\s\S]*?<\/h2>[\s\S]*?(?=<h2\b|$)/i, ''));
+
+/** Subjects where a writer makes up numbers to explain something. */
+const EXAMPLE_SUBJECTS = ['mathematics', 'money', 'business', 'science', 'education_careers', 'technology', 'artificial_intelligence'];
+/**
+ * The content without its worked examples: paragraphs, rows and list items that say "suppose", "imagine" or "worked example",
+ * and in mathematics also calculations (with "=") and code. Their numbers are invented to explain and are on no source.
+ */
+export function withoutExamples(content, subject) {
+  if (!EXAMPLE_SUBJECTS.includes(subject)) return content;
+  return content.replace(/<(p|li|tr|pre|blockquote|figcaption)\b[^>]*>[\s\S]*?<\/\1>/gi, (block, tag) => {
+    const t = pageText(block);
+    return /\b(?:suppose|imagine|let['’]s say|worked example)\b/i.test(t) || (subject === 'mathematics' && (tag.toLowerCase() === 'pre' || /[=≈<>≤≥]/.test(t))) ? ' ' : block;
+  });
+}
 
 /**
  * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?, derived_numbers?}} input
@@ -241,9 +258,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   // Rules of the article type and sensitive subjects (playbook part "article_types").
   const type = input.article_type;
-  const years = new Set(text.match(YEAR) || []);
+  const years = new Set([...(text.match(YEAR) || []), ...(text.match(OLD_DATE) || []).map((d) => d.toLowerCase())]);
   if ((type === 'history' || type === 'biography') && years.size < LIMITS.historyYears) {
-    errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years (found ${years.size}). Add a short timeline.`);
+    errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years, centuries or other dates (found ${years.size}). Add a short timeline.`);
   }
 
   // Numbers and dates: each one is on a source page, in the market data, in the user's own material, or worked out from those.
@@ -252,7 +269,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     const newest = pageTexts.map((t) => newestDate(t)).filter(Boolean).sort().at(-1);
     if (newest && daysSince(newest) > 7) warnings.push(`Your newest source page is from ${newest}. Search the last 7 days again, by country and in the local languages, before you call this up to date.`);
   }
-  const numbers = checkNumbers(`${input.title}. ${claimsText(content)}`, { pages: [...pageTexts, ...(article?.data || [])], material: article?.material, derived: input.derived_numbers });
+  // A photo's own title in its credit ("IMG 6313") is not a claim of the article.
+  const claims = used.reduce((t, i) => t.replaceAll(pageText(creditFor(i.id)?.line || '') || '\0', ' '), claimsText(withoutExamples(content, input.subject)));
+  const numbers = checkNumbers(`${input.title}. ${claims}`, { pages: [...pageTexts, ...(article?.data || [])], material: article?.material, derived: input.derived_numbers });
   if (numbers.unknown.length) {
     errors.push(`These numbers or dates are on none of your source pages: ${numbers.unknown.slice(0, 20).join(', ')}. Correct them, cite the page that has them, `
       + 'remove them, or, if you worked one out, list it in derived_numbers with the working.');
@@ -277,6 +296,11 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   const subject = subjectChecks({ title: input.title, content, text: claimsText(content), subject: input.subject, type, pages: pageTexts, imagesChecked: input.images_checked });
   errors.push(...subject.errors);
   warnings.push(...subject.warnings);
+
+  // Search: the keyword and the fields of the search result.
+  const seo = checkSeo({ title: input.title, content, text, seo: input.seo, updating: Boolean(input.post_id) });
+  errors.push(...seo.errors);
+  warnings.push(...seo.warnings);
 
   // Length and structure.
   const wordCount = text ? text.split(' ').length : 0;
@@ -316,9 +340,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   const result = { passed: errors.length === 0, quality, receipts, checks: article?.checks, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
   if (result.passed) {
-    result.verification_id = recordVerification({ content, imageId: input.image_id, credit });
+    result.verification_id = recordVerification({ content, imageId: input.image_id, credit, seo: seo.fields });
     result.next_step = `Call ${input.post_id ? `update_post with id ${input.post_id}` : 'create_post'} with exactly this title and content, the same image_id and this verification_id`
-      + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and meta_description'}. Any change to the content needs a new check_article.`;
+      + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and the same meta_description (the checked SEO fields are the ones saved)'}. Any change to the content needs a new check_article.`;
   } else {
     result.next_step = 'Fix every error, then call check_article again with the corrected article.';
   }
@@ -329,9 +353,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
  * Records a passed check for this exact (already cleaned) content and image; returns its verification_id.
  * Only checkArticle calls this in the server.
  */
-export function recordVerification({ content, imageId, credit = null }) {
+export function recordVerification({ content, imageId, credit = null, seo = {} }) {
   const id = `ver_${randomBytes(16).toString('base64url')}`;
-  verifications.set(id, { contentHash: hashOf(content), imageId: String(imageId), credit, expires: Date.now() + VERIFY_TTL });
+  verifications.set(id, { contentHash: hashOf(content), imageId: String(imageId), credit, seo, expires: Date.now() + VERIFY_TTL });
   while (verifications.size > MAX_VERIFICATIONS) verifications.delete(verifications.keys().next().value);
   return id;
 }
@@ -347,7 +371,7 @@ export function peekVerification(id, content, imageId) {
   if (imageId !== undefined && imageId !== null && String(imageId) !== v.imageId) {
     return { ok: false, reason: `image_id ${imageId} is not the image that was checked (${v.imageId}).` };
   }
-  return { ok: true, imageId: v.imageId, credit: v.credit };
+  return { ok: true, imageId: v.imageId, credit: v.credit, seo: v.seo };
 }
 
 /** A verification is used once: after the post is saved. */

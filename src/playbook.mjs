@@ -86,13 +86,13 @@ function checklist(firstStep, { effort, minSources } = {}) {
       + `article), then paste the html it returns into the content. ${RULES.imageLook.text} ${RULES.images.text} ${RULES.imageDownload.text} ${RULES.generatedImages.text}`,
     '6. CATEGORY: list_categories and choose the best fit. If none fits, create_category (as a subcategory of the closest '
       + 'existing category, named as in the subject map) and tell the user; if the key may not create categories, use the closest one.',
-    `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, image_id, images_checked, sources (url + exact quote), `
+    `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, seo (focus_keyword, meta_title, meta_description, slug), image_id, images_checked, sources (url + exact quote), `
       + 'derived_numbers, skills_used and required_skills_installed. Fix every error and check '
       + 'again until it passes; it returns a quality score and a verification_id. Fix the article, never the wording around a problem.',
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
       + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
       + 'create_post saves a CSV for Bulk Post Upload. '
-      + RULES.checkedOnly.text,
+      + `${RULES.checkedOnly.text} ${RULES.noOwnCsv.text}`,
     '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the quality score, the sources, the images and their credits, the skills used, and the '
       + `sharing pieces from step 10 of the playbook. ${RULES.reportOnly.text}`,
   ].join('\n');
