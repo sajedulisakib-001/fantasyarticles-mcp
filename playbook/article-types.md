@@ -109,4 +109,8 @@ A complete overview of a topic for beginners.
   claim about its own product is called a claim.
 - **Entertainment, music, gaming:** official announcements and trade press. No rumours, nothing about private lives.
   **(checked: a warning)**
+- **Mathematics, and any worked example:** numbers you make up to explain something need no source, but the same paragraph, list
+  item or table row must say so: "Suppose you save $1,000 …", "Imagine …" or "Worked example". In mathematics, lines with a
+  calculation count as examples too. Real figures always need a source. Do each calculation a second way.
+- **Ancient and natural history:** centuries, BC/AD dates and "million years ago" count as dates.
 - **Finance and business:** central banks, regulators, company reports; dated figures, no forecasts presented as fact.

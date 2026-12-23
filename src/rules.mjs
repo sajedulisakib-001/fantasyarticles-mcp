@@ -114,6 +114,10 @@ export const RULES = {
     text: 'Never put placeholder values, the site address or the key in an app\'s MCP settings: npm run setup saves them.',
     in: ['instructions', 'AGENTS.md'],
   },
+  noOwnCsv: {
+    text: 'Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.',
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md'],
+  },
   checkedOnly: {
     text: 'Never give the user article text to publish by hand unless check_article passed it.',
     in: ['instructions', 'checklist', 'playbook/article-of-the-day.md'],

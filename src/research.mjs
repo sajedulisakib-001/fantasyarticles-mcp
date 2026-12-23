@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { getArticle, recordLookup, recordOpened, recordData, receiptsOf } from './session.mjs';
 import { sourceClass } from './quality.mjs';
 import { newestDate } from './dates.mjs';
+import { politeFetch } from './polite.mjs';
 
 const UA = 'FantasyArticles-MCP research';
 const TIMEOUT = 20000;
@@ -19,11 +20,11 @@ const list = (x) => (Array.isArray(x) ? x : []);
 async function get(url, fetchImpl, headers = {}) {
   let res;
   try {
-    res = await fetchImpl(url, { headers: { Accept: 'application/json', 'User-Agent': UA, ...headers }, signal: AbortSignal.timeout(TIMEOUT) });
+    res = await politeFetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA, ...headers } }, { fetchImpl, timeout: TIMEOUT });
   } catch (err) {
     throw new Error(err.name === 'TimeoutError' ? 'timed out' : 'could not be reached');
   }
-  if (res.status === 429) throw new Error('is busy (HTTP 429): use the other sources, or try again in a minute');
+  if (res.status === 429) throw new Error('is busy (HTTP 429): use the other sources, or try again in some minutes');
   if (!res.ok) throw new Error(`answered HTTP ${res.status}`);
   return res;
 }

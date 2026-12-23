@@ -25,7 +25,7 @@ const BASE_INSTRUCTIONS =
       + 'ask the user the Yes/No question from start_article step 0; install them on Yes, and write no article on No '
       + '(never "manually" instead of the skills). '
       + `${RULES.effort.text} ${RULES.paid.text} `
-      + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} When the site can't be reached, `
+      + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} ${RULES.noOwnCsv.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `
       + 'Use list_categories before create_post or create_category. Upload images first (find_images, fetch_image, upload_image), then pass image_id and paste the html of the others into the content. '

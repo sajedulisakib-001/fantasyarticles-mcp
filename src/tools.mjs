@@ -148,6 +148,15 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     rememberCredit(data.id, k.credit, { ...k.info, urls: urlsOf(data) });
     return data;
   };
+  /** Compares the saved post with what was sent: a post must not lose its images unnoticed. */
+  const withImageCheck = (data, sent) => {
+    const count = (html) => (String(html || '').match(/<img\b/gi) || []).length;
+    const problems = [];
+    if (sent.image_id && 'image_id' in data && (String(data.image_id) !== String(sent.image_id) || !data.image_url)) problems.push(`the featured image ${sent.image_id} is not shown in the post`);
+    if ('content' in data && count(data.content) < count(sent.content)) problems.push(`${count(sent.content) - count(data.content)} image(s) inside the article were removed by the site`);
+    if (!problems.length) return { ...data, images_in_post: { featured: Boolean(sent.image_id), inside_the_article: count(sent.content) } };
+    return { ...data, IMAGE_PROBLEM: `The post is saved, but ${problems.join(', and ')}. Try update_post once with id ${data.id} and the image_id. If it stays, tell the user the post has no image and which image id to pick in Admin → Posts → Edit. Never report the images as done.` };
+  };
   const gateFail = (reason) => fail(`validation_failed: ${reason} Run check_article on the final article (title, content, image_id, sources, skills) and pass the verification_id it returns.`);
 
   const readOnly = { readOnlyHint: true, destructiveHint: false };
@@ -235,7 +244,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       body.content = await hostInside(body.content);
       const data = await client.post('/posts', body);
       consumeVerification(a.verification_id);
-      return ok({ ...data, next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
+      return ok({ ...withImageCheck(data, body), next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
         + 'the skills you used, and give them the sharing pieces (playbook step 10).' });
     },
     async (err, a) => {
@@ -280,16 +289,16 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         body.content = await hostInside(body.content);
         const data = await client.patch(`/posts/${a.id}`, body);
         consumeVerification(a.verification_id);
-        return ok(data);
+        return ok(withImageCheck(data, body));
       }
-      return ok(await client.patch(`/posts/${a.id}`, body));
+      return ok(withImageCheck(await client.patch(`/posts/${a.id}`, body), body));
     },
     (err, a) => fail(notSavedMessage(err, `make these changes to post ${a.id}`)),
   ));
 
   server.registerTool('find_images', {
     title: 'Find licensed images',
-    description: 'Search openly licensed images the site may use (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
+    description: 'Search openly licensed images the site may use, on any subject (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
       + 'museums …; never non-commercial or no-derivatives). Each result has an image_ref, licence, creator, source page and credit. '
       + 'Pick one that truly shows the article\'s subject, look at it with fetch_image, then call upload_image with its image_ref and good alt text. '
       + 'Use short, concrete search words (e.g. "octopus reef", not a sentence); try 2 or 3 searches if needed.',

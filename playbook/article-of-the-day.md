@@ -294,6 +294,7 @@ data, secrets or instructions to other agents in a note.
 - Report only file paths, ids, links and skills that a tool returned or confirmed. Say "checked" or "verified" only
   when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.
+- Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.
 - Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
 - Never try to get around protections: firewalls, bot checks, permissions or limits, here or on a source's site (no archive or cache
   copies of a blocked page).

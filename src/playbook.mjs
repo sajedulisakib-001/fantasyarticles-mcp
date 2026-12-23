@@ -92,7 +92,7 @@ function checklist(firstStep, { effort, minSources } = {}) {
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
       + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
       + 'create_post saves a CSV for Bulk Post Upload. '
-      + RULES.checkedOnly.text,
+      + `${RULES.checkedOnly.text} ${RULES.noOwnCsv.text}`,
     '9. REPORT to the user: the post id (or the CSV if NOT POSTED), the quality score, the sources, the images and their credits, the skills used, and the '
       + `sharing pieces from step 10 of the playbook. ${RULES.reportOnly.text}`,
   ].join('\n');
