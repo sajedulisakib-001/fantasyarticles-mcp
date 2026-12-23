@@ -20,7 +20,7 @@ Call `check_connection`.
 - **Not connected:** show the user the reason `check_connection` gives and the fix it suggests.
   You can still write: posts are saved as CSV files they upload by hand.
 
-Never ask the user to paste their API key into the chat. It belongs only in the MCP server's
+Never ask the user to paste their AI key into the chat. It belongs only in the MCP server's
 `.env` file, the MCP settings of their AI app, or (for ChatGPT) the MCP server's own sign-in page.
 
 ## 2. Read the playbook and the report
@@ -65,12 +65,18 @@ Optional skills from the table are offered only when an article needs them (star
 step), and installed only after the user's yes. For every article, `check_article` asks which skills you
 used and checks that the four required skills are installed.
 
+## 3a. Choose the image tool
+
+`check_connection` lists what works on this computer (`machine.image_options`). Tell the user the built-in editor is ready and
+free, and ask in one question whether they also want another tool (Canva or another online one, a desktop editor, or image
+generation). Offer only what can work here, set up only what they choose, and follow `get_playbook` part `images`.
+
 ## 3b. Two ways to ask for an article
 
 Tell the user they can ask in two ways:
 
 - **Article of the day** (`start_article` mode `article_of_the_day`, or the prompt `article_of_the_day`):
-  you choose the topic from what readers like (they may give a topic).
+  you find the topic from what people search for and talk about now (they may give a topic).
 - **Their own article** (`start_article` mode `my_article`, or the prompt `write_my_article`): they give the topic and their own facts, notes, links, experience, angle,
   audience and tone, and you build the article from their material.
 
@@ -83,7 +89,7 @@ rules: part `article_types`.
 ## 4. Remember the basics
 
 If your app has memory (or project instructions/rules files), save: the site language id, the categories that do best, the user's
-preferences (tone, topics to avoid, how often to post) and which optional skills are installed.
+preferences (tone, topics to avoid, how often to post) and which skills are installed.
 Don't save the API key or anything from `.env` files.
 
 ## 5. Daily use

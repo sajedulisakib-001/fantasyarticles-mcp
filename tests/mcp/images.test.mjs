@@ -12,7 +12,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
-import { searchImages, creditFor } from '../../src/images.mjs';
+import { searchImages, creditFor, downloadSize } from '../../src/images.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const fixture = (n) => fileURLToPath(new URL(`../fixtures/${n}`, import.meta.url));
@@ -149,7 +149,7 @@ test('local_file_needs_a_credit', async () => {
 
 test('remote_upload_is_image_ref_only', async () => {
   const tools = Object.fromEntries((await remoteMcp.listTools()).tools.map((t) => [t.name, t]));
-  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'image_ref']);
+  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'caption', 'image_ref']);
   const ref = json(await remoteMcp.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images[1].image_ref;
   const r = await remoteMcp.callTool({ name: 'upload_image', arguments: { image_ref: ref, alt: 'An old engraving of an octopus' } });
   assert.ok(!r.isError, text(r));
@@ -211,4 +211,11 @@ test('offline_image_is_uploaded_when_the_site_is_back', async () => {
   assert.deepEqual(requests.map((q) => `${q.method} ${q.url.replace(/^.*\/api\/ai\/v1/, '')}`), ['POST /images', 'POST /posts']);
   assert.equal(requests[0].body.url, 'https://img.example/a.jpg');
   assert.ok(requests[1].body.image_id < 1e9, 'the post uses the real image id from the site');
+});
+
+test('wikimedia_originals_use_a_standard_thumbnail_size', () => {
+  const u = 'https://upload.wikimedia.org/wikipedia/commons/e/ef/Printing_Press-01ASD.jpg';
+  assert.deepEqual(downloadSize(u, 4000, 3000), { url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/Printing_Press-01ASD.jpg/1280px-Printing_Press-01ASD.jpg', width: 1280, height: 960 });
+  assert.equal(downloadSize(u, 1000, 800).url, u);
+  assert.equal(downloadSize('https://live.staticflickr.com/1/a.jpg', 4000, 3000).width, 4000);
 });

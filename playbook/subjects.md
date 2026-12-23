@@ -1,12 +1,11 @@
 # Subjects to write about
 
-FantasyArticles covers every field people are curious about. Pick topics from this map together with the
-content report: the report says what our readers like and where we have gaps; this map makes sure we keep
-covering the whole world, not only one corner of it.
+FantasyArticles covers every field people are curious about. Choose the topic from what people search for and talk about now; the reader report only breaks ties and warns about repeats.
+This map makes sure we keep covering the whole world, not only one corner of it.
 
 How to use it:
 
-- **Choosing a topic:** start from the report's gaps and trending items. If they don't give a clear topic,
+- **Choosing a topic:** follow step 2 of the article playbook. If current demand doesn't give a clear topic,
   pick an area below that the site covers least (count posts per category with `list_categories`), then a
   subtopic, then an angle (evergreen or timely).
 - **Balance:** over a week, cover at least 3 different areas. Mix evergreen pieces (they bring search
@@ -45,6 +44,8 @@ How to use it:
 | Art, books & design (`art_books`) | painting, literature, architecture, design, photography | The story behind a famous painting; why some book covers sell | Culture › Art & Books | museums, publishers, academic sources |
 | Myths & fun facts (`myths_fun_facts`) | myths debunked, surprising facts, "why do we…" | Do goldfish really have a 3-second memory? | Fun Facts | research, fact-checkers, encyclopaedias with citations |
 | Law, politics & government (`law_politics`) | how laws work, elections explained, institutions (neutral only) | How a bill becomes law; how votes are counted | News › Explained | official government and court sources, election bodies |
+
+**Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.**
 
 Sensitive areas need extra care (the article types explain how): `health`, `money` and `law_politics`.
 Never take sides in politics, never give personal medical, financial or legal advice, and never write

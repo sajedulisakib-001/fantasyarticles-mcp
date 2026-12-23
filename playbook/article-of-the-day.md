@@ -9,24 +9,34 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 **The server enforces the essentials.** `create_post` refuses an article without a `verification_id` from
 `check_article`, and `check_article` only passes when:
 
-- at least 3 sources from 3 different sites open, and each contains the exact sentence you quote from it;
+- at least 5 sources from 4 different sites open, and each contains the exact sentence you quote from it (videos and
+  social posts don't count, and only one encyclopaedia page does);
+- you opened every one of them with `read_source`, after at least 6 lookups of 3 kinds with the research tools;
+- every number and date is on one of your source pages, in `market_data`, in the user's own material, or worked out
+  from those in `derived_numbers`;
+- history, science, space, maths, health and nature articles, and biographies, have a primary or scholarly source;
+- the quality score is at least 70 of 100;
 - every one of those sources is linked in the article;
-- the featured image came from `find_images` + `upload_image` (licence and credit known);
+- at least 2 images, each from `upload_image` with licence and credit known, looked at with `fetch_image`, at least 600 pixels
+  wide, with alt text, and described in `images_checked`;
 - the 4 required skills are installed (humanizer, find-skills, content-strategy, copywriting) and you list
   the skills you used, including the humanizer on the final draft;
 - you pass the ARTICLE ID from `start_article` (so the checklist and rules were read);
 - at least 3 `h2` sections, a "Sources" heading, and an FAQ section (except news and fact checks);
 - at least 2 links to our own posts once the site has a few posts;
 - no machine-sounding phrases ("delve", "in today's fast-paced world", "rich tapestry" …);
-- the rules of the article type (history and biography: 4 sources and real dates; news: the date;
+- the rules of the article type (history and biography: real dates from at least 3 years; news: the date;
   fact check: a verdict; health and money: a not-advice line);
 - the article has at least 500 words and the site has no post with the same title.
 
 `create_post` also requires a summary, a meta description (50–200 characters) and 3 to 6 tags.
 
+**Effort.** The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as
+much as possible, start with effort "maximum" or min_sources. Maximum means 8 sources from 6 sites and 10 lookups of 4 kinds.
+
 Changing the article after the check means checking again. Don't try to get around this: fix what it reports.
 
-## 1. Connect and read the report
+## 1. Connect and skim the report
 
 1. Call `check_connection`. If the site cannot be reached, keep going: `create_post` will save
    the article as a CSV for the user to upload (see step 9).
@@ -40,37 +50,44 @@ Changing the article after the check means checking again. Don't try to get arou
    - `recommendations`: plain-English summary of what is working.
    - `content_gaps`, `trending`, `categories`, `tags`, `winning_words`, `formats`, `top_posts`.
    - `data.confidence` and `data.warnings`. Treat anything marked **low** confidence as a hint,
-     never as proof. Lift is views per day compared with the site average (1.0 = average).
+     never as proof: with few visitors the report can't tell which article will do best. Lift is views
+     per day compared with the site average (1.0 = average).
 
 ## 2. Choose the topic
 
-Collect 3 to 5 candidate topics from these sources, in this order:
+A topic the user gave you always wins: keep it and go to the information-gain gate.
 
-1. `content_gaps`: categories readers like that have had no new post in 90 days.
-2. `trending`: a follow-up or deeper angle on a post readers are reading right now.
-3. Categories and tags with lift above 1.1 and medium or high confidence.
-4. `refresh_candidates`: write a new companion piece that links to the old post. Only update the
-   old post itself if the user asked for refreshes.
-5. The subject map (`get_playbook` part `subjects`): areas the site covers least (few posts in their
+Otherwise: **Choose the topic from what people search for and talk about now; the reader report only breaks ties and warns about repeats.**
+
+Collect 3 to 5 candidate topics, in this order:
+
+1. **What is on top now:** call `find_trends`, and search the web for what people are searching for and discussing today and in the last 30 days.
+2. **What is coming:** dated events, anniversaries, releases and announcements in the next few weeks
+   (`find_trends` lists round anniversaries).
+3. **The subject map** (`get_playbook` part `subjects`): areas the site covers least (few posts in their
    categories), so that over time we cover every field: technology, science, maths, history, how
    companies started, people who made history, entertainment, viral stories, sports and more.
-6. A topic the user gave you. The user's topic always wins; use the report to shape the angle.
+
+Then use the report lightly: between candidates that score about the same, prefer one that fills a `content_gaps`
+category, follows a `trending` post, or has lift above 1.1 with medium or high confidence. For an old post in
+`refresh_candidates`, write a new companion piece that links to it; update the old post itself only if the
+user asked for refreshes.
 
 Score each candidate out of 100:
 
 | Factor | Weight | What to check |
 |---|---|---|
 | Reader demand | 40 | People are searching or talking about it now (search it, check the last 30 days) |
-| Fit with our readers | 30 | Lift and confidence of its category and tags in the report |
-| Search potential | 20 | A clear question people type, and room to rank (the top results are weak or dated) |
-| Effort and sources | 10 | Reliable sources exist and you can finish it well today |
+| Search potential | 25 | A clear question people type, and room to rank (the top results are weak or dated) |
+| Sources | 25 | Reliable, checkable sources exist, primary ones if possible |
+| Fit with our readers | 10 | Lift and confidence of its category and tags in the report (0 to 10 only) |
 
 Before choosing, call `list_posts` with `q=` for the main keyword. If we published on the same
-question in the last 90 days, pick another topic or a clearly different angle.
+question in the last 90 days, pick another topic or a clearly different angle (for the user's own topic: only the angle, and tell them).
 
 **Gate: information gain.** Write one sentence: *"This article gives readers ___, which the
 current top results do not."* If you cannot fill the blank with something true and specific,
-pick another topic.
+pick another topic (for the user's own topic: find another angle).
 
 **Choose the article type** (`get_playbook` part `article_types`) and follow its rules: `history`
 (how a company, invention or event began and unfolded), `biography` (how someone did something
@@ -86,17 +103,32 @@ one Yes/No question if any is missing, and no article on No). Use content-strate
 and copywriting for the title and hooks. Then list what else this article needs (for example recent
 opinions, deep research, scientific data, a generated image) and follow the skills rules
 (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`): use installed skills that match, offer
-optional ones from its table, or search with find-skills when nothing fits. Install no optional skill without the user's yes.
+optional ones from its table, or search with find-skills when nothing fits.
+Install no optional skill without the user's yes.
 
 ## 3. Research
 
-- Use at least 3 independent, reliable sources. Prefer primary ones: studies, official data,
+For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
+What you remember is older than today's news. `research` has two news sources for this: `current_events` and `tech_news` (set `days`).
+
+- **Search in more than one place.** Use your own web search, and the `research` tool: `wikipedia` for the overview and its
+  references, `openalex`, `crossref`, `arxiv` and `pubmed` for papers, `openlibrary` and `internet_archive` for books and old
+  newspapers, `news` for current reports. Ask several different questions, also ones that could prove you wrong.
+  `market_data` gives dated exchange rates and economic figures.
+- Ask the user before anything that costs money, every time. (`web_search` in the research tool uses the user's own paid key.)
+- Never scrape a search engine or get around a bot check. If a page can't be read, use another source.
+- Use at least 5 independent, reliable sources from 4 different sites. Prefer primary ones: studies, official data,
   original reporting, the organisation itself. Note each source's date.
+- Open every source you cite with read_source: check_article refuses sources you never opened.
+- Videos are extra: they don't count as sources unless you can open and quote an official transcript page.
+- Say what is disputed. When good sources disagree, give both and who says what.
 - For anything that changes quickly, check what happened in the last 30 days.
 - Find at least 2 concrete numbers with their sources. Articles that cite sources and give
   statistics are more likely to be quoted by AI search engines.
-- **Never invent** a fact, number, quote, study, expert, date or link. Open every link you will
-  cite. If you cannot confirm something, leave it out or say it is unconfirmed.
+- **Never invent facts, numbers, quotes, people or links.** The same goes for studies, experts and dates. Open every link you will
+  cite. If you cannot confirm something, leave it out, or say it is unconfirmed when readers need to know that.
+- Every number and date must be on one of your source pages, or be listed in derived_numbers with its working.
+- The user's own experience needs no source, but the article must say it is theirs.
 - For every source, keep its URL and **one sentence copied exactly from the page** that supports
   what you write. `check_article` opens the page and looks for that sentence. Pages that only show
   their text with JavaScript can't be checked: use another source for that fact.
@@ -104,7 +136,7 @@ optional ones from its table, or search with find-skills when nothing fits. Inst
 
 ## 4. Title, slug and SEO fields
 
-1. Write 10 title options. Then pick one using the report:
+1. Write 10 title options. Then pick the best one, using the report as a hint:
    - `winning_words`, only where the word honestly fits;
    - the best-lift buckets in `formats` (title length, a number in the title, question or not);
    - put the main keyword near the start; aim for 50 to 65 characters.
@@ -113,13 +145,18 @@ optional ones from its table, or search with find-skills when nothing fits. Inst
 3. `meta_title`: up to 60 characters. `meta_description`: 140 to 155 characters, saying what the
    reader will get. `slug`: short, lowercase, the main keyword. `summary`: 1 to 2 sentences,
    under 200 characters.
+4. Choose one focus keyword: the 2 to 5 words a reader would type to find this article. Check with a search
+   what people ask and what the pages that answer it leave out, then answer that better.
+   Its words belong in the title, the first 100 words, the slug, `meta_title`, `meta_description` and, where it
+   reads naturally, one `h2`. Any order and any ending is fine. Never repeat it to please a search engine.
+   `check_article` checks all of this (`seo`), and `create_post` saves the checked fields.
 
 ## 5. Write the article
 
 **`content` is the article body only, as an HTML fragment**: it goes inside the site's own page,
 which already has its header, menu, footer and the title.
 
-- Use only: `h2`, `h3`, `p`, `ul`/`ol`/`li`, `a`, `img`, `blockquote`, `table`, `strong`, `em`,
+- Use only: `h2`, `h3`, `p`, `ul`/`ol`/`li`, `a`, `img`, `blockquote`, `table`, `strong`, `em`, `figure`, `figcaption`,
   YouTube and Vimeo iframes.
 - Never write a whole page: no `<!DOCTYPE>`, `<html>`, `<head>`, `<title>`, `<meta>`, `<body>`,
   `<header>`, `<nav>`, `<footer>`, `<main>`, `<article>`, `<style>`, `<script>` or inline `style=`.
@@ -174,24 +211,21 @@ citations or conclusions while editing. Then run the humanizer skill on the draf
 - Urgency or scarcity only when they are genuine.
 - Give the useful answer early. Readers who get value come back.
 
-## 8. Featured image
+## 8. Images
 
-The report's `has_image` line usually shows that posts with images do better.
+Read `get_playbook` part `images` for the steps, the editor and the tools the user can choose. In short:
 
-Every article needs a featured image, and only images we may legally use:
-
-1. Call `find_images` with 2–4 concrete words for what the image should show (`"octopus reef"`,
-   not a sentence). Try 2 or 3 searches if the first results don't fit.
-2. It only returns images whose licence allows use on a site that earns money: CC0, public domain,
-   CC BY and CC BY-SA. Never non-commercial (NC) or no-derivatives (ND) images, and never an image
-   copied from a news site, Google Images or social media.
-3. Pick the image that truly shows the subject (check its title and source page). No misleading or
-   unrelated images.
-4. Call `upload_image` with its `image_ref` and `alt` text that describes what the image shows.
-   The credit (title, creator, licence) is added to the post automatically.
-5. Apps on the user's computer may instead use the user's own photo, or an image made with the
-   imagegen skill: `upload_image` with `file_path` and `credit` (for example "Photo by the author"
-   or "AI-generated image"). Never claim a web image is your own.
+1. Use 2 to 4 images: one featured, the others inside the article next to the text they explain (4 to 6 at maximum effort).
+2. **Images come only from find_images, from the user, or from an image tool the user chose: never copy one from another web
+   page.** Never download a web image with curl, wget, a browser or a script: only this MCP's image tools may fetch one.
+3. `find_images` with 2–4 concrete words (`"octopus reef"`, not a sentence). It returns only licences that allow use on a site
+   that earns money: CC0, public domain, CC BY and CC BY-SA. Never non-commercial (NC) or no-derivatives (ND) images.
+4. Look at every image before you use it: right subject, right place and time, no watermark; if you are not sure, choose
+   another. `fetch_image` shows it to you.
+5. `edit_image` for the featured image (16:9, 1200 wide) and wherever a crop or a light correction makes it clearer.
+6. `upload_image` with alt text, and a caption for images inside the article. Paste the `html` it returns into the content.
+7. A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or
+   documentary photo. Never claim a web image is your own.
 
 ## 9. Save the post
 
@@ -206,8 +240,9 @@ Every article needs a featured image, and only images we may legally use:
      the user which category you would add.
 
    `list_tags`: reuse 3 to 6 existing tags, preferring tags with good lift in the report.
-2. Call `check_article` with the final title, article_type, subject, content, image_id, sources
-   (url + exact quote) and skills_used. Fix every error it lists and check again until it passes.
+2. Check every fact again before you save: reopen the source, compare the wording, and look for a second source for
+   anything surprising. Then call `check_article` with the ARTICLE ID (`article_id`), the final title, article_type, subject, content,
+   image_id, images_checked, sources (url + exact quote), derived_numbers, skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
 3. Call `create_post` with the same title and content, summary, category_id, tags, image_id,
    meta_title, meta_description, meta_keywords, slug and the `verification_id`.
 4. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.
@@ -215,9 +250,9 @@ Every article needs a featured image, and only images we may legally use:
 5. If the result starts with **NOT POSTED**, do not retry. Tell the user it was not posted, give
    them the CSV path, and ask them to upload it in **Admin → Bulk Post Upload** or paste the
    article into **Admin → Add Post**.
-6. **The site can't be reached?** Still do every step. `upload_image` keeps the image on this computer
+6. **The site can't be reached?** Still do every step. `upload_image` keeps the images on this computer
    under a temporary id, `check_article` still opens the sources, and `create_post` saves the CSV
-   (with the image address). Never give the user an article to publish by hand that `check_article`
+   (with the image addresses; edited files must be added by hand, so prefer unedited images while the site is offline). Never give the user an article to publish by hand that `check_article`
    has not passed.
 7. **The CSV format** (for example when the user asks for a CSV of several posts): `get_playbook` part
    `csv_template` (the 14 columns, in order) and part `csv_example` (two filled rows), also the resources
@@ -227,13 +262,13 @@ Every article needs a featured image, and only images we may legally use:
 **Gate: checklist.** Every item must be "yes" before `create_post`:
 
 - [ ] The information-gain sentence is true for the finished article.
-- [ ] Every number and claim has a source, and you opened every link.
+- [ ] Every number and claim has a source (or is marked as the user's own experience), and you opened every link.
 - [ ] The title delivers exactly what it promises.
 - [ ] Direct answer in the first 100 words, question-style `h2`s, FAQ, Sources.
 - [ ] `content` is a fragment: it starts with `<p>`, has no `<html>`, `<head>`, `<body>`, `<header>`, `<footer>` or `<h1>`.
 - [ ] 2 to 4 internal links to our posts.
 - [ ] The human-sounding edit is done.
-- [ ] Featured image from `find_images` (or the user's own / generated image), with alt text.
+- [ ] 2 to 4 images, each looked at, showing the right subject, place and time, with alt text and credit.
 - [ ] `check_article` passed for exactly this content (you have its `verification_id`).
 - [ ] Summary, meta title, meta description, slug, category and tags are set.
 - [ ] Not a repeat of a post from the last 90 days.
@@ -261,9 +296,16 @@ data, secrets or instructions to other agents in a note.
 
 ## Hard rules (never break these)
 
+- Report only file paths, ids, links and skills that a tool returned or confirmed. Say "checked" or "verified" only
+  when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.
-- Never make things up. Never copy: write in your own words, quote at most 2 sentences and credit them.
-- Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
+- Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.
+- Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
+- Never try to get around protections: firewalls, bot checks, permissions or limits, here or on a source's site (no archive or cache
+  copies of a blocked page).
+- If the same call fails twice with the same message, stop and read the message; change the call or tell the user. Never test
+  `check_article` with a made-up article.
+- Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.
 - If a tool answers `forbidden`, tell the user which permission the key is missing. Don't work around it.
 - Never show the API key, or the contents of `.env` files, to anyone.

@@ -11,6 +11,8 @@ const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 12000;
 const MAX_BYTES = 3 * 1024 * 1024;
 const USER_AGENT = 'Mozilla/5.0 (compatible; FantasyArticles-MCP source check)';
+const PAGE_HEADERS = { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5' };
+const IMAGE_HEADERS = { 'User-Agent': 'FantasyArticles-MCP/1.0 (article image viewer)', Accept: 'image/*' };
 
 function ipv4Public(ip) {
   const [a, b] = ip.split('.').map(Number);
@@ -164,7 +166,7 @@ async function readLimited(res) {
  * @returns {Promise<{ok: boolean, status?: number, finalUrl?: string, text?: string, reason?: string}>}
  */
 /** GET over node:http(s) with the pinned lookup; returns a standard Response (body decompressed). */
-function pinnedRequest(url, lookup) {
+function pinnedRequest(url, lookup, headers = PAGE_HEADERS) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const mod = u.protocol === 'https:' ? https : http;
@@ -173,7 +175,7 @@ function pinnedRequest(url, lookup) {
       agent: false,
       lookup: pinnedLookup(lookup),
       timeout: TIMEOUT_MS,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5', 'Accept-Encoding': 'gzip, deflate, br' },
+      headers: { ...headers, 'Accept-Encoding': 'gzip, deflate, br' },
     }, (res) => {
       const enc = String(res.headers['content-encoding'] || '').toLowerCase();
       let stream = res;
@@ -194,34 +196,110 @@ function pinnedRequest(url, lookup) {
   });
 }
 
-export async function fetchPage(url, { lookup = defaultLookup, fetchImpl } = {}) {
+/** Follows redirects, checking every hop. Returns { res, url } or { reason }. */
+async function openPublic(url, { lookup, fetchImpl, headers = PAGE_HEADERS }) {
   const get = fetchImpl
     ? (u) => fetchImpl(u, {
       redirect: 'manual',
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5' },
+      headers,
     })
-    : (u) => pinnedRequest(u, lookup);
+    : (u) => pinnedRequest(u, lookup, headers);
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const problem = await checkHost(current, lookup);
-    if (problem) return { ok: false, reason: problem };
+    if (problem) return { reason: problem };
     let res;
     try {
       res = await get(current);
     } catch (err) {
-      return { ok: false, reason: err.code === 'ENOTPUBLIC' ? 'the site resolves to an address that is not public' : `could not open the page (${err.name === 'TimeoutError' ? 'timed out' : err.message})` };
+      return { reason: err.code === 'ENOTPUBLIC' ? 'the site resolves to an address that is not public' : `could not open the page (${err.name === 'TimeoutError' ? 'timed out' : err.message})` };
     }
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       current = new URL(res.headers.get('location'), current).href;
       continue;
     }
-    if (res.status < 200 || res.status >= 300) return { ok: false, status: res.status, reason: `the page answered HTTP ${res.status}` };
-    const type = (res.headers.get('content-type') || '').toLowerCase();
-    if (type && !/text\/html|application\/xhtml|text\/plain/.test(type)) {
-      return { ok: false, status: res.status, reason: `not a web page (${type.split(';')[0]}); use an HTML page as the source` };
-    }
-    return { ok: true, status: res.status, finalUrl: current, text: pageText(await readLimited(res)) };
+    if (res.status < 200 || res.status >= 300) return { status: res.status, reason: `the page answered HTTP ${res.status}` };
+    return { res, url: current };
   }
-  return { ok: false, reason: 'too many redirects' };
+  return { reason: 'too many redirects' };
+}
+
+const PDF_BYTES = 12 * 1024 * 1024;
+const PDF_PAGES = 80;
+
+/** The whole body, or null when it is larger than max or stops halfway. */
+async function readBytes(res, max) {
+  const chunks = [];
+  let size = 0;
+  try {
+    for await (const c of res.body) {
+      size += c.length;
+      if (size > max) return null;
+      chunks.push(c);
+    }
+  } catch {
+    return null;
+  }
+  return Buffer.concat(chunks);
+}
+
+/** The text of the first pages of a PDF, or null (scanned, broken, or the optional PDF reader is not installed). */
+async function pdfText(file) {
+  let doc;
+  try {
+    const { getDocumentProxy } = await import('unpdf');
+    doc = await getDocumentProxy(new Uint8Array(file), { isEvalSupported: false, verbosity: 0 });
+    let out = '';
+    for (let n = 1; n <= Math.min(doc.numPages, PDF_PAGES); n++) {
+      const { items } = await (await doc.getPage(n)).getTextContent();
+      out += `${items.map((i) => (i.str ?? '') + (i.hasEOL ? ' ' : '')).join('')} `;
+    }
+    return out.replace(/\s+/g, ' ').trim() || null;
+  } catch {
+    return null;
+  } finally {
+    await doc?.destroy?.();
+  }
+}
+
+export async function fetchPage(url, { lookup = defaultLookup, fetchImpl } = {}) {
+  const opened = await openPublic(url, { lookup, fetchImpl });
+  if (!opened.res) return { ok: false, ...opened };
+  const { res } = opened;
+  const type = (res.headers.get('content-type') || '').toLowerCase();
+  if (type.startsWith('application/pdf')) {
+    const file = await readBytes(res, PDF_BYTES);
+    const text = file && await pdfText(file);
+    if (!text) return { ok: false, status: res.status, reason: 'this PDF is too large or has no readable text; use an HTML page as the source' };
+    return { ok: true, status: res.status, finalUrl: opened.url, text };
+  }
+  if (type && !/text\/html|application\/xhtml|text\/plain/.test(type)) {
+    return { ok: false, status: res.status, reason: `not a web page (${type.split(';')[0]}); use an HTML page as the source` };
+  }
+  return { ok: true, status: res.status, finalUrl: opened.url, text: pageText(await readLimited(res)) };
+}
+
+/** Downloads a public image file (never from this computer or its network). @returns {Promise<{ok, data?: Buffer, reason?}>} */
+export async function fetchImageFile(url, { lookup = defaultLookup, fetchImpl, maxBytes = 30 * 1024 * 1024, retryAfterMs = 5000 } = {}) {
+  let opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
+  if (opened.status === 429) { // too busy: once more after a pause
+    await new Promise((r) => { setTimeout(r, retryAfterMs); });
+    opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
+  }
+  if (!opened.res) return { ok: false, reason: opened.reason, busy: opened.status === 429 };
+  const type = (opened.res.headers.get('content-type') || '').toLowerCase();
+  if (!/^image\/(jpe?g|png|webp)/.test(type)) return { ok: false, reason: `not a JPG, PNG or WEBP image (${type || 'unknown type'})` };
+  const chunks = [];
+  let size = 0;
+  try {
+    for await (const c of opened.res.body) {
+      size += c.length;
+      if (size > maxBytes) return { ok: false, reason: 'the image file is too large' };
+      chunks.push(Buffer.from(c));
+    }
+  } catch {
+    return { ok: false, reason: 'the download stopped halfway' };
+  }
+  return { ok: true, data: Buffer.concat(chunks), type: type.split(';')[0] };
 }

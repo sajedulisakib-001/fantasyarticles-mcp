@@ -1,6 +1,6 @@
 {
   "name": "fantasyarticles-mcp",
-  "version": "0.4.0",
+  "version": "1.3.0",
   "description": "MCP server: an AI agent writes and manages FantasyArticles content with the user's own key. AI agents: follow AGENTS.md to set it up (npm run setup).",
   "type": "module",
   "private": true,
@@ -10,8 +10,10 @@
   "scripts": {
     "start": "node src/server.mjs",
     "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
+    "bench": "node bench/run.mjs",
     "http": "node src/server.mjs --http",
-    "setup": "node src/setup.mjs"
+    "setup": "node src/setup.mjs",
+    "wake": "node src/wake.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -21,5 +23,9 @@
     "express": "5.3.0",
     "express-rate-limit": "8.7.6",
     "zod": "4.6.7"
+  },
+  "optionalDependencies": {
+    "sharp": "0.35.6",
+    "unpdf": "3.1.0"
   }
 }

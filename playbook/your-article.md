@@ -10,7 +10,7 @@ Sort the user's material into:
 
 - **Facts**: numbers, dates, names, events. Check them (step 3).
 - **Experience**: what the user did, saw or tested. This is the most valuable part, because
-  readers and search engines reward first-hand experience. Keep it, and keep it as theirs.
+  readers and search engines reward first-hand experience. Keep it. The user's own experience needs no source, but the article must say it is theirs.
 - **Opinions**: what the user thinks. Keep them clearly as opinion ("In my experience…",
   "I think…"). Don't present them as facts, and don't quietly change them.
 - **Sources**: links and references. Open every one before you rely on it.
@@ -29,6 +29,9 @@ write.
 
 ## 3. Check and complete
 
+For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
+When the user names a country, a period, a length or a language, follow it, and say in the report what you could not find.
+
 - Check every fact the user gave against a reliable source. If one looks wrong or out of date,
   say so and show the source. Don't publish it unchanged or silently "fix" it.
 - If a user's link is broken, unreliable or says something different, tell them.
@@ -39,8 +42,7 @@ write.
 
 ## 4. Fit it to what readers like
 
-Call `get_content_insights`, then use it to choose the angle, title, format, length, category and
-tags. If the report suggests an angle different from the user's wish, you may mention it in one
+Call `get_content_insights` and use it as a light hint for the title, format, length, category and tags. If the report suggests an angle different from the user's wish, you may mention it in one
 line, but the user's wish wins.
 
 Before writing, call `list_posts` with `q=` for the main keyword. If we already have a post on
@@ -61,6 +63,8 @@ Keep the user's voice. Reuse their words and examples where they are good, and d
 their personality into generic text.
 
 ## 6. Hand over
+
+Report only file paths, ids, links and skills that a tool returned or confirmed.
 
 Tell the user:
 

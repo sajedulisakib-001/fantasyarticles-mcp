@@ -1,8 +1,9 @@
 # FantasyArticles MCP server
 
 > **AI agents:** if the user gave you this repository's URL or said "setup" (or anything like it), install this MCP
-> server and connect it to yourself now: follow [AGENTS.md](AGENTS.md). In short: `npm install`, ask the user for
-> the site address and their AI key, then `npm run setup -- --site <address> --token <key> --app <your app>`.
+> server and connect it to yourself now: follow [AGENTS.md](AGENTS.md). In short: `npm install`, ask for
+> the site address, then ask the user to run `npm run setup -- --site <address> --app <your app>` in a terminal, where it
+> asks for their AI key. Never ask the user to paste their AI key into the chat.
 
 Lets an AI assistant write and manage content on the FantasyArticles site **safely**. It works with
 any app that supports MCP: Claude, ChatGPT, Antigravity, Codex, Gemini CLI, Cursor, VS Code (Copilot),
@@ -13,10 +14,10 @@ Windsurf and others.
 | List, search and read posts (site language by default; other languages on request) | Delete anything (there is no delete tool or API route) |
 | Create posts — saved as **drafts** for you to publish, **only after the article passed `check_article`** | Publish, unless its key has "Publish posts" (and, without "Manage all posts", your approval setting still applies) |
 | Edit a post's title, text, summary, category, tags, image, SEO fields | Change the author, post format or schedule |
-| Find openly licensed images (`find_images`) and upload them with their credit; or your own / a generated image (local apps) | Use any other web image, or fetch URLs on your machine or private network |
+| Find openly licensed images, look at them, edit them (crop, light, title) and use several per post, with their credit; or your own / a generated image (local apps) | Use any other web image, or fetch URLs on your machine or private network |
 | List, create and rename categories; list and create tags | Move or delete categories |
 | Read recent comments (without commenters' email/IP) | Touch users, settings, payments, themes, pages, ads |
-| Export posts to a CSV for the live site's **Bulk Post Upload** | Write anything except new `.csv` files |
+| Export posts to a CSV for the live site's **Bulk Post Upload** | Write anything except new `.csv` files and new images in the `fantasyarticles-images` folder |
 | Read the shared content report and the article playbook | Change the report (only super admins' keys may add notes) |
 
 Each key belongs to one user and only allows what was ticked on it in **Admin → My AI keys** *and* what that user's role
@@ -39,12 +40,12 @@ on the site allow. ChatGPT works from OpenAI's servers, so it reaches the MCP se
 
 ## For AI agents
 
-Read [AGENTS.md](AGENTS.md): set the server up **in your own app** with one command, after asking the user for
-the site address and their AI key:
+Read [AGENTS.md](AGENTS.md): set the server up **in your own app**. Ask the user for the site address, then have them
+run the setup command in a terminal, where it asks for their key (the key never goes into the chat):
 
 ```bash
 npm install
-npm run setup -- --site https://their-site.example --token fa_their_key --app <your app>
+npm run setup -- --site https://their-site.example --app <your app>
 ```
 
 ## Setup (each user)
@@ -55,9 +56,9 @@ npm run setup -- --site https://their-site.example --token fa_their_key --app <y
 2. **Install and connect, one command:**
    ```bash
    npm install
-   npm run setup -- --site https://your-site.example --token fa_your_key --app cline
+   npm run setup -- --site https://your-site.example --app cline
    ```
-   It checks the address and key against the site, saves them in this folder's private `.env` (never in your
+   It asks for your key, checks the address and key against the site, saves them in this folder's private `.env` (never in your
    app's settings), and adds the server to your app. Apps: `cline`, `claude-code`, `claude-desktop`, `cursor`,
    `windsurf`, `vscode`, `gemini`, `codex`, `antigravity` (comma-separated for several). Run it without flags in
    a terminal and it asks for what's missing.
@@ -69,6 +70,15 @@ to get the latest version from GitHub. If anything changed, it runs `npm install
 server (or your app), because new rules apply only after a restart. If you changed files here yourself, the pull
 refuses to overwrite them and the AI tells you. (ChatGPT and other remote apps can't do this: whoever runs the
 server updates it.)
+
+**When the MCP isn't running.** The setup also adds a small `fantasyarticles` skill to your app (all apps except Claude
+Desktop), because an agent can't read this server's own rules while it is off. The rule for agents:
+
+If the user asks for anything from FantasyArticles and its MCP tools are missing or not answering, start the MCP
+yourself before anything else: run `npm run wake` in the MCP folder and follow what it prints. Never answer that the
+MCP isn't running without trying this, and never do the work without the MCP instead.
+
+You can run `npm run wake` yourself too. It only checks and repairs; your app still has to load the server.
 
 The sections below show what the setup writes, if you prefer to do it by hand. Replace
 `/path/to/fantasyarticles-mcp` with this folder, and `node` with its full path if your app can't find it.
@@ -192,7 +202,7 @@ Good to know:
   Cloudflare tunnel keeps one address.
 - The HTTP server listens on this computer only (127.0.0.1); the tunnel is the only way in. Each person
   signs in with their own key; sign-ins last until the server restarts.
-- Apps connected this way never touch files on your computer: images are added from public URLs only,
+- Apps connected this way never touch files on your computer: images come only from `find_images`,
   the content report comes from the site, and CSVs (for Bulk Post Upload, or when a post can't be
   delivered) are returned in the chat for you to save, not written to your disk.
 - The same HTTP mode works for other apps that connect to remote MCP servers by URL with OAuth.
@@ -210,14 +220,19 @@ subcategory of the closest category, when its key allows it) and tells you.
 
 The AI can't save an article until the server has checked it (`check_article`):
 
-- **Real sources:** at least 3 sources from 3 different sites. The server opens each page and looks for the
+- **Real sources:** at least 5 sources from 4 different sites (8 from 6 when you ask for maximum effort). The server opens each page and looks for the
   sentence the AI quotes from it, so made-up facts and links fail. Every source must be linked in the article.
-- **A licensed image:** the featured image must come from `find_images` (Openverse: CC0, public domain,
+- **Licensed images, several per post:** at least 2 images (4 at maximum effort), each opened and looked at by the AI. They must come from `find_images` (Openverse: CC0, public domain,
   CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
-  credit. The credit (title, creator, licence) is saved as the image caption and added under the article.
+  credit. The credit (title, creator, licence) is saved as the image caption and added under the article
+  or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) must be installed,
   and the AI must list the skills it used, including the humanizer on the final draft.
-- **Article type rules:** history and biography articles need 4 sources and real dates; news and fact
+- **Real research:** the AI must look things up in several kinds of places (trends, encyclopaedia, papers, books, archives,
+  news, data) with the server's research tools, and open every page it cites. The server keeps the receipts.
+- **Real numbers:** every number and date must be on a source page, or be worked out from one with the working shown.
+- **Quality score:** 0 to 100, at least 70 to pass.
+- **Article type rules:** history and biography articles need real dates and a primary or scholarly source; news and fact
   checks must give the date; fact checks need a verdict; health and money articles must say they are not advice.
 - **The process itself:** the AI must start with `start_article` (it gets the checklist, the rules and a
   summary of the reader report, plus an ARTICLE ID that `check_article` requires).
@@ -229,6 +244,32 @@ The AI can't save an article until the server has checked it (`check_article`):
 It returns a `verification_id`; `create_post` refuses anything without one, and any change to the article
 needs a new check. Pages that only show their text with JavaScript can't be checked: the AI must use another
 source for that fact.
+
+### Benchmark
+
+`npm run bench` shows how well an AI writes six fixed topics through this server, and compares versions. It costs money, so it
+starts only with `--yes` and a budget. See `bench/README.md`.
+
+### Image tools
+
+The built-in editor needs no screen, no Python and no account, on Windows, macOS and Linux (x64 or ARM). During setup the AI
+also offers other tools, and you choose: Canva or another online editor, a desktop editor such as GIMP (needs a screen), or
+image generation with your own key. See `playbook/images.md`. Images inside an article reach the site directly; when the site
+is offline they go into the CSV (column `content_image_urls`, site version 3.2.0 or newer).
+
+### Research sources
+
+Free, no keys: Wikipedia, OpenAlex, Crossref, arXiv, PubMed, Open Library, Internet Archive, Wikipedia Current events, Hacker News, GDELT news, World Bank and
+European Central Bank rates. Optional keys in the MCP's `.env`:
+
+| Key | Adds | Cost |
+|---|---|---|
+| `FRED_API_KEY` | US market and economic series (oil, S&P 500 …) | free key |
+| `OPENALEX_API_KEY` | a higher daily limit for papers | free key |
+| `BRAVE_SEARCH_API_KEY` | `web_search`, a second web search engine | may cost money; the AI asks you first each time |
+
+Search engines without an official API for this (Google, Bing, Yandex, Baidu) are not scraped, and sites that answer with a
+bot check are skipped. The server makes invented facts much harder, but no tool can prove that an article is true: read the draft.
 
 ## Moving posts with a CSV file
 
@@ -261,14 +302,14 @@ favourites worth refreshing, plus plain-English recommendations. You can see it 
 - If the AI can't reach the site, click **Download for your AI** and give it the file
   (`get_content_insights` with `file_path`).
 
-The **playbook** (`playbook/`) is the AI's rulebook for one great article a day: choose the topic from the
-report, research with real sources, 10 title options, a direct answer near the top, FAQ, sources, links to
+The **playbook** (`playbook/`) is the AI's rulebook for one great article a day: find the topic from what people
+search for and talk about now (the report only breaks ties), research with real sources, 10 title options, a direct answer near the top, FAQ, sources, links to
 your other posts, an edit to remove machine-sounding phrases, an image you may use, then a draft plus
 ready-to-post sharing pieces. Ask your AI once to *"set up FantasyArticles"*, then ask for articles in two ways.
 Every app gets these as tools (`start_article`, `get_playbook`); apps that show MCP prompts (like Claude) also
 list them as **setup_agent**, **article_of_the_day** and **write_my_article**.
 
-- **Article of the day**: the AI picks the topic from what readers like (you may give a topic), or
+- **Article of the day**: the AI finds the topic from current demand and research (you may give a topic), or
 - **Your own article**: you give the topic and your own information (facts, notes, links, your experience,
   angle, audience, tone). The AI builds the article from your material, checks your facts, keeps your
   voice, and asks before publishing private details. You can also just say it in chat, e.g.
@@ -298,15 +339,16 @@ answers instead of the API, the key is paused or refused, or the server errors),
 - the AI is told **NOT POSTED** and is asked to tell you, with the file path, instead of retrying;
 - you upload the file in **Admin → Bulk Post Upload** (or paste the article into Admin → Add Post).
 
-A featured image uploaded only to the site that refused the post isn't in the CSV; add it by hand.
+If the image itself couldn't be uploaded, its address (or file path) is in the CSV or the AI's message. An image that
+was already uploaded to the site that then refused the post isn't in the CSV; add it by hand.
 If the site rejects the article itself (`validation_failed`, for example a wrong category id), no CSV is
 made: the AI should fix the article and try again.
 
 ## Safety checklist for hosting
 
 - Upload only `web/` to hosting — never `mcp/`.
-- In the **live** `.env`, keep `AI_API_ENABLED = false` (or leave the AI_API lines out).
-- To switch the API off locally, set `AI_API_ENABLED = false`; every call then returns 404.
+- Set `AI_API_ENABLED = true` only on a site where the AI should write. On any other copy keep it `false` (or leave the
+  AI_API lines out); every call then returns 404.
 
 ## Tests
 

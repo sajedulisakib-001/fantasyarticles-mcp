@@ -157,7 +157,7 @@ test('playbook_resources', async () => {
   const { resources } = await mcp.listResources();
   const uris = resources.map((r) => r.uri).sort();
   assert.deepEqual(uris, ['fantasyarticles://examples/csv-example', 'fantasyarticles://examples/csv-template',
-    'fantasyarticles://playbook', 'fantasyarticles://playbook/article-types', 'fantasyarticles://playbook/setup',
+    'fantasyarticles://playbook', 'fantasyarticles://playbook/article-types', 'fantasyarticles://playbook/images', 'fantasyarticles://playbook/setup',
     'fantasyarticles://playbook/skills', 'fantasyarticles://playbook/subjects', 'fantasyarticles://playbook/your-article']);
   const main = await mcp.readResource({ uri: 'fantasyarticles://playbook' });
   assert.equal(main.contents[0].mimeType, 'text/markdown');
@@ -174,7 +174,7 @@ test('article_of_the_day_prompt', async () => {
   assert.match(t, /information gain/i);
   assert.match(t, /get_content_insights/);
   const plain = await mcp.getPrompt({ name: 'article_of_the_day', arguments: {} });
-  assert.match(plain.messages[0].content.text, /choose the topic from the report/i);
+  assert.match(plain.messages[0].content.text, /No topic was given: find one as step 2 describes/);
 });
 
 test('setup_agent_prompt', async () => {
