@@ -40,7 +40,7 @@ const SEO = { summary: 'Octopuses have three hearts and blue blood; here is why,
   tags: ['octopus', 'animals', 'ocean'] };
 const words = (n) => Array.from({ length: n }, (_, i) => `word${'abcdefghij'[i % 10]}${i % 12 === 11 ? '.' : ''}`).join(' ');
 const FIGURE = '<figure><img src="https://site.example/i/902.jpg" alt="An octopus arm"><figcaption>An arm. Image: Photo by a diver.</figcaption></figure>';
-const CONTENT = `<p>Octopuses are smarter than you think. ${words(560)}</p><h2>How many hearts?</h2><p>Three.</p><h2>Can it recognise people?</h2><p>Yes, by sight.</p>${FIGURE}`
+const CONTENT = `<p>Octopuses are smarter than you think, and they have three hearts. ${words(560)}</p><h2>How many hearts?</h2><p>Three.</p><h2>Can it recognise people?</h2><p>Yes, by sight.</p>${FIGURE}`
   + '<h2>FAQ</h2><h3>Do octopuses have blue blood?</h3><p>Yes.</p>'
   + '<h2>Sources</h2><ul><li><a href="https://science.example/octopus">Science</a></li>'
   + '<li><a href="https://museum.example/cephalopods">Museum</a></li><li><a href="https://uni.example/brains">Uni</a></li>'
@@ -111,7 +111,9 @@ function researched(id) {
 const text = (r) => r.content.map((c) => c.text).join('\n');
 const json = (r) => JSON.parse(text(r));
 const SEEN = [{ image_id: 901, shows: 'A common octopus resting on a reef' }, { image_id: 902, shows: 'One arm of an octopus with its suckers' }];
-const article = (over = {}) => ({ title: 'Why octopuses have three hearts', content: CONTENT, image_id: 901, images_checked: SEEN, sources: SOURCES,
+const SEARCH = { focus_keyword: 'octopus hearts', meta_title: 'Why octopuses have three hearts', slug: 'octopus-three-hearts',
+  meta_description: 'Why does an octopus have three hearts? How each heart works, why its blood is blue and what that means for life in cold water.' };
+const article = (over = {}) => ({ title: 'Why octopuses have three hearts', seo: SEARCH, content: CONTENT, image_id: 901, images_checked: SEEN, sources: SOURCES,
   skills_used: [{ name: 'humanizer', purpose: 'final edit' }], required_skills_installed: ['humanizer', 'find-skills', 'content-strategy', 'copywriting'],
   article_type: 'explainer', subject: 'science', article_id: ARTICLE_ID, ...over });
 const check = async (over) => json(await mcp.callTool({ name: 'check_article', arguments: article(over) }));
@@ -441,4 +443,13 @@ test('changing_a_post_is_not_a_repeat_of_itself', async () => {
   const d = await check({ post_id: 100 });
   assert.equal(d.passed, true, JSON.stringify(d.errors));
   assert.match(d.next_step, /update_post with id 100/);
+});
+
+test('the_checked_seo_fields_are_required_and_kept_for_saving', async () => {
+  const none = await check({ seo: undefined });
+  assert.ok(none.errors.some((e) => /pass seo/.test(e)));
+  const d = await check({});
+  assert.equal(d.passed, true, JSON.stringify(d.errors));
+  const { peekVerification } = await import('../../src/verify.mjs');
+  assert.equal(peekVerification(d.verification_id, CONTENT, 901).seo.slug, 'octopus-three-hearts');
 });

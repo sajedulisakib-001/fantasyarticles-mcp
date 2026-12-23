@@ -1,6 +1,7 @@
 // check_article: verifies an article before it may be saved on the site. Each source page is opened and must
 // contain the exact quote the agent gives for it, so invented facts and links fail. Passing articles get a
 // verification_id that create_post/update_post require; it is tied to the checked content and image.
+import { checkSeo } from './seo.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
@@ -296,6 +297,11 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   errors.push(...subject.errors);
   warnings.push(...subject.warnings);
 
+  // Search: the keyword and the fields of the search result.
+  const seo = checkSeo({ title: input.title, content, text, seo: input.seo, updating: Boolean(input.post_id) });
+  errors.push(...seo.errors);
+  warnings.push(...seo.warnings);
+
   // Length and structure.
   const wordCount = text ? text.split(' ').length : 0;
   if (wordCount < LIMITS.words) errors.push(`The article has ${wordCount} words; write at least ${LIMITS.words}.`);
@@ -334,9 +340,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   const result = { passed: errors.length === 0, quality, receipts, checks: article?.checks, article_type: type, subject: input.subject, errors, warnings, sources, word_count: wordCount };
   if (result.passed) {
-    result.verification_id = recordVerification({ content, imageId: input.image_id, credit });
+    result.verification_id = recordVerification({ content, imageId: input.image_id, credit, seo: seo.fields });
     result.next_step = `Call ${input.post_id ? `update_post with id ${input.post_id}` : 'create_post'} with exactly this title and content, the same image_id and this verification_id`
-      + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and meta_description'}. Any change to the content needs a new check_article.`;
+      + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and the same meta_description (the checked SEO fields are the ones saved)'}. Any change to the content needs a new check_article.`;
   } else {
     result.next_step = 'Fix every error, then call check_article again with the corrected article.';
   }
@@ -347,9 +353,9 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
  * Records a passed check for this exact (already cleaned) content and image; returns its verification_id.
  * Only checkArticle calls this in the server.
  */
-export function recordVerification({ content, imageId, credit = null }) {
+export function recordVerification({ content, imageId, credit = null, seo = {} }) {
   const id = `ver_${randomBytes(16).toString('base64url')}`;
-  verifications.set(id, { contentHash: hashOf(content), imageId: String(imageId), credit, expires: Date.now() + VERIFY_TTL });
+  verifications.set(id, { contentHash: hashOf(content), imageId: String(imageId), credit, seo, expires: Date.now() + VERIFY_TTL });
   while (verifications.size > MAX_VERIFICATIONS) verifications.delete(verifications.keys().next().value);
   return id;
 }
@@ -365,7 +371,7 @@ export function peekVerification(id, content, imageId) {
   if (imageId !== undefined && imageId !== null && String(imageId) !== v.imageId) {
     return { ok: false, reason: `image_id ${imageId} is not the image that was checked (${v.imageId}).` };
   }
-  return { ok: true, imageId: v.imageId, credit: v.credit };
+  return { ok: true, imageId: v.imageId, credit: v.credit, seo: v.seo };
 }
 
 /** A verification is used once: after the post is saved. */
