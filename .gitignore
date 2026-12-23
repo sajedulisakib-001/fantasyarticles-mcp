@@ -13,3 +13,6 @@ CLAUDE-SECURITY-*/
 Thumbs.db
 .idea/
 .vscode/
+
+# Benchmark output
+bench/results/

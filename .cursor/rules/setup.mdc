@@ -19,3 +19,9 @@ running in. Do it yourself, end to end; don't just tell the user what to do.
 5. Reload your MCP servers, then call the check_connection tool and start_article with mode "setup".
 
 Full instructions, including what each error means and who can fix it: AGENTS.md in this repository.
+
+## When the MCP isn't running
+
+If the user asks for anything from FantasyArticles and its MCP tools are missing or not answering, start the MCP
+yourself before anything else: run `npm run wake` in the MCP folder and follow what it prints. Never answer that the
+MCP isn't running without trying this, and never do the work without the MCP instead.

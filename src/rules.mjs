@@ -78,6 +78,10 @@ export const RULES = {
     text: 'Every price, rate or market figure needs its date ("as of …") and its source.',
     in: ['checklist', 'playbook/article-types.md'],
   },
+  latestFirst: {
+    text: 'For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/article-types.md', 'playbook/your-article.md'],
+  },
   neverInvent: {
     text: 'Never invent facts, numbers, quotes, people or links.',
     in: ['checklist', 'playbook/article-of-the-day.md'],
@@ -109,6 +113,10 @@ export const RULES = {
   noPlaceholders: {
     text: 'Never put placeholder values, the site address or the key in an app\'s MCP settings: npm run setup saves them.',
     in: ['instructions', 'AGENTS.md'],
+  },
+  noOwnCsv: {
+    text: 'Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.',
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md'],
   },
   checkedOnly: {
     text: 'Never give the user article text to publish by hand unless check_article passed it.',

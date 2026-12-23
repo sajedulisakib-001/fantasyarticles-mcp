@@ -105,6 +105,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   /** The body to save: cleaned content plus the image credit (caption and a line under the article). */
   const withCredit = (body, v) => {
     if (v.imageId && (body.image_id === undefined || body.image_id === null)) body.image_id = Number(v.imageId);
+    Object.assign(body, v.seo); // The checked search title, description and slug
     if (v.credit && body.content !== undefined) {
       body.content = `${body.content}\n${v.credit.html}`;
       body.image_description = v.credit.text.slice(0, 255);
@@ -148,6 +149,15 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     rememberCredit(data.id, k.credit, { ...k.info, urls: urlsOf(data) });
     return data;
   };
+  /** Compares the saved post with what was sent: a post must not lose its images unnoticed. */
+  const withImageCheck = (data, sent) => {
+    const count = (html) => (String(html || '').match(/<img\b/gi) || []).length;
+    const problems = [];
+    if (sent.image_id && 'image_id' in data && (String(data.image_id) !== String(sent.image_id) || !data.image_url)) problems.push(`the featured image ${sent.image_id} is not shown in the post`);
+    if ('content' in data && count(data.content) < count(sent.content)) problems.push(`${count(sent.content) - count(data.content)} image(s) inside the article were removed by the site`);
+    if (!problems.length) return { ...data, images_in_post: { featured: Boolean(sent.image_id), inside_the_article: count(sent.content) } };
+    return { ...data, IMAGE_PROBLEM: `The post is saved, but ${problems.join(', and ')}. Try update_post once with id ${data.id} and the image_id. If it stays, tell the user the post has no image and which image id to pick in Admin → Posts → Edit. Never report the images as done.` };
+  };
   const gateFail = (reason) => fail(`validation_failed: ${reason} Run check_article on the final article (title, content, image_id, sources, skills) and pass the verification_id it returns.`);
 
   const readOnly = { readOnlyHint: true, destructiveHint: false };
@@ -189,13 +199,20 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       article_type: z.enum(ARTICLE_TYPES).describe('The article type (get_playbook part "article_types"); its rules are checked'),
       subject: z.enum(SUBJECTS).describe('The subject area (get_playbook part "subjects")'),
       content: z.string().min(1).describe('The final article HTML exactly as you will save it'),
+      post_id: id.optional().describe('When you change a post that already exists: its id'),
+      seo: z.object({
+        focus_keyword: z.string().min(2).max(80).describe('The 2 to 5 words a reader would type to find this article; its words belong in the title, the first 100 words, the slug and both fields below'),
+        meta_title: z.string().min(1).max(255).describe('Title in search results: 25 to 60 characters'),
+        meta_description: z.string().min(1).max(500).describe('Text under it: 120 to 160 characters, what the reader will get'),
+        slug: z.string().min(1).max(255).describe('Page address: short, lowercase Latin letters, with hyphens'),
+      }).optional().describe('Required for a new article; create_post saves these fields'),
       image_id: id.optional().describe('Featured image id from upload_image'),
       images_checked: z.array(z.object({ image_id: id, shows: z.string().min(15).max(400).describe('What you saw when you looked at it, and why it is right for this article (subject, place, time)') })).max(10).optional()
         .describe('One entry for the featured image and for every image inside the article, after looking at each with fetch_image'),
       sources: z.array(z.object({
         url: z.string().url().describe('The page you used'),
         quote: z.string().max(400).describe('A sentence copied exactly from that page'),
-      })).min(1).max(25),
+      })).min(1).max(40),
       derived_numbers: z.array(z.object({
         value: z.string().min(1).max(60).describe('The number as written in the article, e.g. "about 1.5 million"'),
         working: z.string().min(3).max(300).describe('How you got it from numbers on the sources, e.g. "1,483,211 rounded" or "1969 - 1903 = 66"'),
@@ -234,7 +251,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       body.content = await hostInside(body.content);
       const data = await client.post('/posts', body);
       consumeVerification(a.verification_id);
-      return ok({ ...data, next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
+      return ok({ ...withImageCheck(data, body), next_step: 'Now do the REPORT step: tell the user the post id and title, the sources, the image and its credit, '
         + 'the skills you used, and give them the sharing pieces (playbook step 10).' });
     },
     async (err, a) => {
@@ -258,7 +275,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   server.registerTool('update_post', {
     title: 'Update post',
     description: 'Change some fields of an existing post; fields you leave out stay as they are. '
-      + 'Changing content needs a verification_id from check_article for the new content. '
+      + 'Changing content needs a verification_id from check_article for the new content (pass post_id there). '
       + 'The author, format and publish state do not change. Changing the title keeps the URL slug unless you pass slug.',
     inputSchema: {
       id,
@@ -279,16 +296,16 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         body.content = await hostInside(body.content);
         const data = await client.patch(`/posts/${a.id}`, body);
         consumeVerification(a.verification_id);
-        return ok(data);
+        return ok(withImageCheck(data, body));
       }
-      return ok(await client.patch(`/posts/${a.id}`, body));
+      return ok(withImageCheck(await client.patch(`/posts/${a.id}`, body), body));
     },
     (err, a) => fail(notSavedMessage(err, `make these changes to post ${a.id}`)),
   ));
 
   server.registerTool('find_images', {
     title: 'Find licensed images',
-    description: 'Search openly licensed images the site may use (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
+    description: 'Search openly licensed images the site may use, on any subject (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
       + 'museums …; never non-commercial or no-derivatives). Each result has an image_ref, licence, creator, source page and credit. '
       + 'Pick one that truly shows the article\'s subject, look at it with fetch_image, then call upload_image with its image_ref and good alt text. '
       + 'Use short, concrete search words (e.g. "octopus reef", not a sentence); try 2 or 3 searches if needed.',
