@@ -44,6 +44,12 @@ at telling the user what to do.
 6. **Check it:** call the `check_connection` tool, then `start_article` with mode `setup`, and follow what it returns.
    Tell the user what you set up and what their key allows.
 
+## When the MCP isn't running
+
+If the user asks for anything from FantasyArticles and its MCP tools are missing or not answering, start the MCP
+yourself before anything else: run `npm run wake` in the MCP folder and follow what it prints. Never answer that the
+MCP isn't running without trying this, and never do the work without the MCP instead.
+
 ## If the setup or check_connection reports a problem
 
 Tell the user what it says and who can fix it:

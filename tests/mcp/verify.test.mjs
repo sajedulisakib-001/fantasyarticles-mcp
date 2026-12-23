@@ -17,9 +17,9 @@ import { recordLookup, recordOpened, recordData, newArticleId } from '../../src/
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const PAGES = {
-  'https://science.example/octopus': '<html><body><p>Octopuses have three hearts and blue blood, researchers said.</p></body></html>',
+  'https://science.example/octopus': '<html><body><p>Octopuses have three hearts and blue blood, researchers said.</p><p>Updated ' + new Date().getFullYear() + '</p></body></html>',
   'https://museum.example/cephalopods': '<p>An octopus can taste with the suckers on its arms – a “chemotactile” sense.</p>',
-  'https://uni.example/brains': '<div>About two-thirds of an octopus&#8217;s neurons are in its arms.</div>',
+  'https://uni.example/brains': '<div>About two-thirds of an octopus&#8217;s neurons are in its arms.</div><i>' + new Date().getFullYear() + '</i>',
   'https://aquarium.example/care': '<p>Aquarium keepers say octopuses recognise individual people by sight.</p>',
   'https://seamuseum.org/history': '<p>Sailors told stories about giant octopuses for hundreds of years, from 1851 to 1927.</p>',
   'https://www.science.example/other': '<p>Same site, different page: octopuses are invertebrates of the sea.</p>',
@@ -39,7 +39,8 @@ const SEO = { summary: 'Octopuses have three hearts and blue blood; here is why,
   meta_description: 'Why do octopuses have three hearts? What each heart does, why their blood is blue, and what it means for them.',
   tags: ['octopus', 'animals', 'ocean'] };
 const words = (n) => Array.from({ length: n }, (_, i) => `word${'abcdefghij'[i % 10]}${i % 12 === 11 ? '.' : ''}`).join(' ');
-const CONTENT = `<p>Octopuses are smarter than you think. ${words(560)}</p><h2>How many hearts?</h2><p>Three.</p><h2>Can it recognise people?</h2><p>Yes, by sight.</p>`
+const FIGURE = '<figure><img src="https://site.example/i/902.jpg" alt="An octopus arm"><figcaption>An arm. Image: Photo by a diver.</figcaption></figure>';
+const CONTENT = `<p>Octopuses are smarter than you think, and they have three hearts. ${words(560)}</p><h2>How many hearts?</h2><p>Three.</p><h2>Can it recognise people?</h2><p>Yes, by sight.</p>${FIGURE}`
   + '<h2>FAQ</h2><h3>Do octopuses have blue blood?</h3><p>Yes.</p>'
   + '<h2>Sources</h2><ul><li><a href="https://science.example/octopus">Science</a></li>'
   + '<li><a href="https://museum.example/cephalopods">Museum</a></li><li><a href="https://uni.example/brains">Uni</a></li>'
@@ -86,6 +87,7 @@ before(async () => {
   mcp = new Client({ name: 't', version: '0' });
   await mcp.connect(c);
   rememberCredit(901, ownCredit('Photo by the author'));
+  rememberCredit(902, ownCredit('Photo by a diver'), { urls: ['https://site.example/i/902.jpg'], width: 1200 });
   const started = (await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } })).content[0].text;
   ARTICLE_ID = started.match(/art_[A-Za-z0-9_-]+/)[0];
   researched(ARTICLE_ID);
@@ -108,7 +110,10 @@ function researched(id) {
 
 const text = (r) => r.content.map((c) => c.text).join('\n');
 const json = (r) => JSON.parse(text(r));
-const article = (over = {}) => ({ title: 'Why octopuses have three hearts', content: CONTENT, image_id: 901, sources: SOURCES,
+const SEEN = [{ image_id: 901, shows: 'A common octopus resting on a reef' }, { image_id: 902, shows: 'One arm of an octopus with its suckers' }];
+const SEARCH = { focus_keyword: 'octopus hearts', meta_title: 'Why octopuses have three hearts', slug: 'octopus-three-hearts',
+  meta_description: 'Why does an octopus have three hearts? How each heart works, why its blood is blue and what that means for life in cold water.' };
+const article = (over = {}) => ({ title: 'Why octopuses have three hearts', seo: SEARCH, content: CONTENT, image_id: 901, images_checked: SEEN, sources: SOURCES,
   skills_used: [{ name: 'humanizer', purpose: 'final edit' }], required_skills_installed: ['humanizer', 'find-skills', 'content-strategy', 'copywriting'],
   article_type: 'explainer', subject: 'science', article_id: ARTICLE_ID, ...over });
 const check = async (over) => json(await mcp.callTool({ name: 'check_article', arguments: article(over) }));
@@ -275,8 +280,8 @@ test('health_and_money_need_a_not_advice_line', async () => {
   for (const subject of ['health', 'money']) {
     assert.ok((await check({ subject })).errors.some((e) => /not .*advice/i.test(e)), subject);
   }
-  assert.equal((await check({ subject: 'health', content: withSources('<p>This is not medical advice; ask a doctor.</p>') })).passed, true);
-  assert.equal((await check({ subject: 'money', content: withSources('<p>This article is not financial advice.</p>') })).passed, true);
+  assert.equal((await check({ subject: 'health', sources: [...SOURCES, EXTRA], content: withSources('<p>This is not medical advice; ask a doctor.</p>') })).passed, true);
+  assert.equal((await check({ subject: 'money', sources: [...SOURCES, EXTRA], content: withSources('<p>This article is not financial advice.</p>') })).passed, true);
 });
 
 test('type_and_subject_are_required_and_known', async () => {
@@ -398,4 +403,53 @@ test('check_returns_a_quality_score_with_its_parts', async () => {
   assert.ok(d.quality.total >= d.quality.needed && d.quality.total <= 100, JSON.stringify(d.quality));
   assert.deepEqual(Object.keys(d.quality.breakdown).slice(0, 4), ['sources', 'source_quality', 'research', 'numbers']);
   assert.equal(d.receipts.lookups, 8);
+});
+
+// ---- Phase 3: several images, each checked ----
+test('every_image_is_uploaded_seen_credited_and_used_once', async () => {
+  const errs = async (over) => (await check(over)).errors;
+  const has = (list, re) => assert.ok(list.some((e) => re.test(e)), JSON.stringify(list));
+  has(await errs({ content: CONTENT.replace(FIGURE, '') }), /1 image\(s\); use at least 2/);
+  has(await errs({ content: CONTENT.replace('https://site.example/i/902.jpg', 'https://news.example/hotlink.jpg') }), /hotlink\.jpg was not uploaded/);
+  has(await errs({ content: CONTENT.replace('alt="An octopus arm"', '') }), /alt text/);
+  has(await errs({ content: CONTENT.replace('Image: Photo by a diver.', '') }), /caption with the credit/);
+  has(await errs({ content: CONTENT.replace(FIGURE, FIGURE + FIGURE) }), /twice/);
+  has(await errs({ image_id: 902 }), /already shown at the top/);
+  has(await errs({ images_checked: SEEN.slice(0, 1) }), /image 902 shows/);
+});
+
+test('unseen_small_and_generated_images', async () => {
+  const url = 'https://site.example/i/903.jpg';
+  const content = CONTENT.replace('https://site.example/i/902.jpg', url).replace('by a diver', 'by X');
+  const images = [SEEN[0], { image_id: 903, shows: 'Something that I did look at carefully' }];
+  rememberCredit(903, ownCredit('Photo by X'), { urls: [url], viewed: false, width: 400 });
+  const d = await check({ content, images_checked: images });
+  assert.ok(d.errors.some((e) => /not looked at image 903/.test(e)));
+  assert.ok(d.errors.some((e) => /400 pixels/.test(e)));
+  rememberCredit(903, ownCredit('Photo by X'), { urls: [url], generated: true });
+  assert.equal((await check({ content, images_checked: images })).passed, true);
+  assert.ok((await check({ content, images_checked: images, subject: 'history' })).errors.some((e) => /AI-generated/.test(e)));
+});
+
+// ---- From a real run: sources listed but never checked, and changing a post that exists ----
+test('every_outside_link_is_a_checked_source', async () => {
+  const d = await check({ content: CONTENT.replace('</ul>', '<li><a href="https://unread.example/report">Never opened</a></li></ul>') });
+  assert.ok(d.errors.some((e) => /not verified sources: https:\/\/unread\.example\/report/.test(e)), JSON.stringify(d.errors));
+});
+
+test('changing_a_post_is_not_a_repeat_of_itself', async () => {
+  existingTitles = ['Why octopuses have three hearts'];
+  assert.ok((await check()).errors.some((e) => /existing post #100/.test(e)));
+  const d = await check({ post_id: 100 });
+  assert.equal(d.passed, true, JSON.stringify(d.errors));
+  assert.match(d.next_step, /update_post with id 100/);
+});
+
+test('the_checked_seo_fields_are_required_and_kept_for_saving', async () => {
+  const none = await check({ seo: undefined });
+  assert.ok(none.errors.some((e) => /pass seo/.test(e)));
+  const d = await check({});
+  assert.equal(d.passed, true, JSON.stringify(d.errors));
+  const { peekVerification } = await import('../../src/verify.mjs');
+  assert.equal(peekVerification(d.verification_id, CONTENT, 901).seo.slug, 'octopus-three-hearts');
 });

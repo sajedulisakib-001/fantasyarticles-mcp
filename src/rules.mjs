@@ -60,11 +60,27 @@ export const RULES = {
   },
   paid: {
     text: 'Ask the user before anything that costs money, every time.',
-    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/skills.md'],
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/skills.md', 'playbook/images.md'],
   },
   effort: {
     text: 'The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as much as possible, start with effort "maximum" or min_sources.',
     in: ['instructions', 'playbook/article-of-the-day.md'],
+  },
+  religion: {
+    text: 'Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/article-types.md', 'playbook/subjects.md'],
+  },
+  conflicts: {
+    text: 'Wars and conflicts: stay neutral, use sources from each side and an independent one, say who gives each number of victims, and show no graphic images.',
+    in: ['checklist', 'playbook/article-types.md'],
+  },
+  datedFigures: {
+    text: 'Every price, rate or market figure needs its date ("as of …") and its source.',
+    in: ['checklist', 'playbook/article-types.md'],
+  },
+  latestFirst: {
+    text: 'For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/article-types.md', 'playbook/your-article.md'],
   },
   neverInvent: {
     text: 'Never invent facts, numbers, quotes, people or links.',
@@ -76,11 +92,19 @@ export const RULES = {
   },
   images: {
     text: 'Images come only from find_images, from the user, or from an image tool the user chose: never copy one from another web page.',
-    in: ['checklist', 'playbook/article-of-the-day.md'],
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
+  },
+  imageLook: {
+    text: 'Look at every image before you use it: right subject, right place and time, no watermark; if you are not sure, choose another.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
+  },
+  generatedImages: {
+    text: 'A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or documentary photo.',
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md', 'playbook/skills.md'],
   },
   imageDownload: {
     text: 'Never download a web image with curl, wget, a browser or a script: only this MCP\'s image tools may fetch one.',
-    in: ['checklist', 'playbook/article-of-the-day.md'],
+    in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
   },
   reportOnly: {
     text: 'Report only file paths, ids, links and skills that a tool returned or confirmed.',
@@ -89,6 +113,10 @@ export const RULES = {
   noPlaceholders: {
     text: 'Never put placeholder values, the site address or the key in an app\'s MCP settings: npm run setup saves them.',
     in: ['instructions', 'AGENTS.md'],
+  },
+  noOwnCsv: {
+    text: 'Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.',
+    in: ['instructions', 'checklist', 'playbook/article-of-the-day.md'],
   },
   checkedOnly: {
     text: 'Never give the user article text to publish by hand unless check_article passed it.',

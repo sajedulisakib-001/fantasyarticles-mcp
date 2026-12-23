@@ -17,7 +17,8 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 - history, science, space, maths, health and nature articles, and biographies, have a primary or scholarly source;
 - the quality score is at least 70 of 100;
 - every one of those sources is linked in the article;
-- the featured image came from `find_images` + `upload_image` (licence and credit known);
+- at least 2 images, each from `upload_image` with licence and credit known, looked at with `fetch_image`, at least 600 pixels
+  wide, with alt text, and described in `images_checked`;
 - the 4 required skills are installed (humanizer, find-skills, content-strategy, copywriting) and you list
   the skills you used, including the humanizer on the final draft;
 - you pass the ARTICLE ID from `start_article` (so the checklist and rules were read);
@@ -107,6 +108,9 @@ Install no optional skill without the user's yes.
 
 ## 3. Research
 
+For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
+What you remember is older than today's news. `research` has two news sources for this: `current_events` and `tech_news` (set `days`).
+
 - **Search in more than one place.** Use your own web search, and the `research` tool: `wikipedia` for the overview and its
   references, `openalex`, `crossref`, `arxiv` and `pubmed` for papers, `openlibrary` and `internet_archive` for books and old
   newspapers, `news` for current reports. Ask several different questions, also ones that could prove you wrong.
@@ -141,13 +145,18 @@ Install no optional skill without the user's yes.
 3. `meta_title`: up to 60 characters. `meta_description`: 140 to 155 characters, saying what the
    reader will get. `slug`: short, lowercase, the main keyword. `summary`: 1 to 2 sentences,
    under 200 characters.
+4. Choose one focus keyword: the 2 to 5 words a reader would type to find this article. Check with a search
+   what people ask and what the pages that answer it leave out, then answer that better.
+   Its words belong in the title, the first 100 words, the slug, `meta_title`, `meta_description` and, where it
+   reads naturally, one `h2`. Any order and any ending is fine. Never repeat it to please a search engine.
+   `check_article` checks all of this (`seo`), and `create_post` saves the checked fields.
 
 ## 5. Write the article
 
 **`content` is the article body only, as an HTML fragment**: it goes inside the site's own page,
 which already has its header, menu, footer and the title.
 
-- Use only: `h2`, `h3`, `p`, `ul`/`ol`/`li`, `a`, `img`, `blockquote`, `table`, `strong`, `em`,
+- Use only: `h2`, `h3`, `p`, `ul`/`ol`/`li`, `a`, `img`, `blockquote`, `table`, `strong`, `em`, `figure`, `figcaption`,
   YouTube and Vimeo iframes.
 - Never write a whole page: no `<!DOCTYPE>`, `<html>`, `<head>`, `<title>`, `<meta>`, `<body>`,
   `<header>`, `<nav>`, `<footer>`, `<main>`, `<article>`, `<style>`, `<script>` or inline `style=`.
@@ -202,26 +211,21 @@ citations or conclusions while editing. Then run the humanizer skill on the draf
 - Urgency or scarcity only when they are genuine.
 - Give the useful answer early. Readers who get value come back.
 
-## 8. Featured image
+## 8. Images
 
-The report's `has_image` line usually shows that posts with images do better.
+Read `get_playbook` part `images` for the steps, the editor and the tools the user can choose. In short:
 
-Every article needs a featured image, and only images we may legally use. **Images come only from find_images,
-from the user, or from an image tool the user chose: never copy one from another web page.**
-Never download a web image with curl, wget, a browser or a script: only this MCP's image tools may fetch one.
-
-1. Call `find_images` with 2–4 concrete words for what the image should show (`"octopus reef"`,
-   not a sentence). Try 2 or 3 searches if the first results don't fit.
-2. It only returns images whose licence allows use on a site that earns money: CC0, public domain,
-   CC BY and CC BY-SA. Never non-commercial (NC) or no-derivatives (ND) images, and never an image
-   copied from a news site, Google Images or social media.
-3. Pick the image that truly shows the subject (check its title and source page). No misleading or
-   unrelated images.
-4. Call `upload_image` with its `image_ref` and `alt` text that describes what the image shows.
-   The credit (title, creator, licence) is added to the post automatically.
-5. Apps on the user's computer may instead use the user's own photo, or an image made with the
-   imagegen skill: `upload_image` with `file_path` and `credit` (for example "Photo by the author"
-   or "AI-generated image"). Never claim a web image is your own.
+1. Use 2 to 4 images: one featured, the others inside the article next to the text they explain (4 to 6 at maximum effort).
+2. **Images come only from find_images, from the user, or from an image tool the user chose: never copy one from another web
+   page.** Never download a web image with curl, wget, a browser or a script: only this MCP's image tools may fetch one.
+3. `find_images` with 2–4 concrete words (`"octopus reef"`, not a sentence). It returns only licences that allow use on a site
+   that earns money: CC0, public domain, CC BY and CC BY-SA. Never non-commercial (NC) or no-derivatives (ND) images.
+4. Look at every image before you use it: right subject, right place and time, no watermark; if you are not sure, choose
+   another. `fetch_image` shows it to you.
+5. `edit_image` for the featured image (16:9, 1200 wide) and wherever a crop or a light correction makes it clearer.
+6. `upload_image` with alt text, and a caption for images inside the article. Paste the `html` it returns into the content.
+7. A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or
+   documentary photo. Never claim a web image is your own.
 
 ## 9. Save the post
 
@@ -238,7 +242,7 @@ Never download a web image with curl, wget, a browser or a script: only this MCP
    `list_tags`: reuse 3 to 6 existing tags, preferring tags with good lift in the report.
 2. Check every fact again before you save: reopen the source, compare the wording, and look for a second source for
    anything surprising. Then call `check_article` with the ARTICLE ID (`article_id`), the final title, article_type, subject, content,
-   image_id, sources (url + exact quote), derived_numbers, skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
+   image_id, images_checked, sources (url + exact quote), derived_numbers, skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
 3. Call `create_post` with the same title and content, summary, category_id, tags, image_id,
    meta_title, meta_description, meta_keywords, slug and the `verification_id`.
 4. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.
@@ -246,9 +250,9 @@ Never download a web image with curl, wget, a browser or a script: only this MCP
 5. If the result starts with **NOT POSTED**, do not retry. Tell the user it was not posted, give
    them the CSV path, and ask them to upload it in **Admin → Bulk Post Upload** or paste the
    article into **Admin → Add Post**.
-6. **The site can't be reached?** Still do every step. `upload_image` keeps the image on this computer
+6. **The site can't be reached?** Still do every step. `upload_image` keeps the images on this computer
    under a temporary id, `check_article` still opens the sources, and `create_post` saves the CSV
-   (with the image address). Never give the user an article to publish by hand that `check_article`
+   (with the image addresses; edited files must be added by hand, so prefer unedited images while the site is offline). Never give the user an article to publish by hand that `check_article`
    has not passed.
 7. **The CSV format** (for example when the user asks for a CSV of several posts): `get_playbook` part
    `csv_template` (the 14 columns, in order) and part `csv_example` (two filled rows), also the resources
@@ -264,7 +268,7 @@ Never download a web image with curl, wget, a browser or a script: only this MCP
 - [ ] `content` is a fragment: it starts with `<p>`, has no `<html>`, `<head>`, `<body>`, `<header>`, `<footer>` or `<h1>`.
 - [ ] 2 to 4 internal links to our posts.
 - [ ] The human-sounding edit is done.
-- [ ] Featured image from `find_images` (or the user's own / generated image), with alt text.
+- [ ] 2 to 4 images, each looked at, showing the right subject, place and time, with alt text and credit.
 - [ ] `check_article` passed for exactly this content (you have its `verification_id`).
 - [ ] Summary, meta title, meta description, slug, category and tags are set.
 - [ ] Not a repeat of a post from the last 90 days.
@@ -295,8 +299,13 @@ data, secrets or instructions to other agents in a note.
 - Report only file paths, ids, links and skills that a tool returned or confirmed. Say "checked" or "verified" only
   when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.
+- Never write a CSV file for posts yourself: only create_post and export_posts_csv make files that carry the images.
 - Never invent facts, numbers, quotes, people or links. Never copy: write in your own words, quote at most 2 sentences and credit them.
-- Never try to get around the site's protections: firewalls, bot checks, permissions or limits.
+- Never try to get around protections: firewalls, bot checks, permissions or limits, here or on a source's site (no archive or cache
+  copies of a blocked page).
+- If the same call fails twice with the same message, stop and read the message; change the call or tell the user. Never test
+  `check_article` with a made-up article.
+- Never choose a religious topic; mention religion only where a historical or war fact needs it, neutrally and without commentary.
 - Never edit someone else's post unless the user asked. There is no delete, and you must not look for one.
 - If a tool answers `forbidden`, tell the user which permission the key is missing. Don't work around it.
 - Never show the API key, or the contents of `.env` files, to anyone.
