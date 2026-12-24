@@ -257,6 +257,18 @@ source for that fact.
 `npm run bench` shows how well an AI writes six fixed topics through this server, and compares versions. It costs money, so it
 starts only with `--yes` and a budget. See `bench/README.md`.
 
+### Pictures for Facebook and Instagram
+
+Needs website 3.3.0 or newer, and "Make pictures for Facebook and Instagram" ticked on the key. Say, for example,
+"make the Facebook picture for post 120".
+
+- `create_social_image` has the site draw a 1080 × 1080 picture in its own fixed template from an article: the agent only
+  chooses the words, the yellow key phrases, the photo and the caption. It sees the finished picture.
+- `list_social_images` shows the pictures made and where they were published.
+- `publish_social_image` publishes one on the site's own Facebook page and Instagram, only after you saw it and said yes. The key
+  needs "Publish pictures on the site's Facebook page and Instagram", which is off by default. A super admin connects the
+  accounts once in **Admin → Social media**.
+
 ### Image tools
 
 The built-in editor needs no screen, no Python and no account, on Windows, macOS and Linux (x64 or ARM). During setup the AI
