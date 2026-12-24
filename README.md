@@ -65,11 +65,18 @@ npm run setup -- --site https://their-site.example --app <your app>
 3. **Reload your app** (Cline: MCP Servers → Restart; others: restart the app), then ask it:
    *"Check the FantasyArticles connection"*, *"Set up FantasyArticles"*, and later *"Write today's article"*.
 
-**Staying up to date.** Once per session, before its first task, the AI runs `git pull --ff-only` in this folder
-to get the latest version from GitHub. If anything changed, it runs `npm install` and asks you to restart the MCP
-server (or your app), because new rules apply only after a restart. If you changed files here yourself, the pull
-refuses to overwrite them and the AI tells you. (ChatGPT and other remote apps can't do this: whoever runs the
-server updates it.)
+**Updating.** Tell your AI *"update the MCP"*, or run this in this folder:
+
+```bash
+npm run update
+```
+
+It gets the latest version from GitHub, installs its packages and checks that the server starts. Then restart the MCP
+server (or your app), because a new version works only after a restart. Your `.env` stays as it is, and files you changed
+here are never overwritten: the command stops and names them. The AI also does this once per session, before its first
+task. (ChatGPT and other remote apps can't: whoever runs the server updates it.)
+
+Coming from version 1.3.0 or older, run `git checkout main`, `git pull` and `npm install` once; those versions don't have the command yet.
 
 **When the MCP isn't running.** The setup also adds a small `fantasyarticles` skill to your app (all apps except Claude
 Desktop), because an agent can't read this server's own rules while it is off. The rule for agents:

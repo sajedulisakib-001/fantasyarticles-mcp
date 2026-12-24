@@ -13,7 +13,8 @@ import { machineInfo } from './machine.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { fetchPage as guardedFetchPage } from './netguard.mjs';
 import { LIMITS } from './rules.mjs';
-import { VERSION, UPDATE_CHECK, restartNotice } from './update.mjs';
+import { VERSION, UPDATE_COMMAND, restartNotice } from './update.mjs';
+import { updateMcp } from './updateNow.mjs';
 
 /** Post fields with the content reduced to the article (never a whole web page). */
 const withArticle = (a) => (typeof a.content === 'string' ? { ...a, content: articleHtml(a.content) } : a);
@@ -21,7 +22,7 @@ const withArticle = (a) => (typeof a.content === 'string' ? { ...a, content: art
 export const TOOL_NAMES = [
   'list_posts', 'get_post', 'create_post', 'update_post', 'upload_image', 'list_categories',
   'create_category', 'update_category', 'list_tags', 'create_tag', 'list_recent_comments', 'export_posts_csv',
-  'get_content_insights', 'add_insight_note', 'check_connection', 'find_images', 'check_article',
+  'get_content_insights', 'add_insight_note', 'check_connection', 'find_images', 'check_article', 'update_mcp',
 ];
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -535,8 +536,27 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   /** The version and, when the files changed after the start, the restart notice. */
   const mcpInfo = () => {
     const notice = restartNotice();
-    return { version: VERSION, update_check: UPDATE_CHECK, restart_needed: Boolean(notice), ...(notice ? { restart: notice } : {}) };
+    return { version: VERSION, update_command: UPDATE_COMMAND, restart_needed: Boolean(notice), ...(notice ? { restart: notice } : {}) };
   };
+
+  // Only for an app on this computer: a remote user must not change the owner's installation.
+  if (!remote) {
+    server.registerTool('update_mcp', {
+      title: 'Update the MCP',
+      description: 'Update this MCP server to the latest version from GitHub and install its packages. Use it once per session before the '
+        + 'first task, and when the user says "update the MCP". It never overwrites changes the user made in the folder.',
+      inputSchema: {},
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    }, safe(async () => {
+      const r = await updateMcp();
+      const notice = restartNotice();
+      return ok({ ...r, running_version: VERSION, restart_needed: Boolean(notice),
+        next_step: notice ? 'Ask the user to restart the MCP server (or reload MCP servers in their app) now; until then the old version keeps running.' : 'Go on with the task.' });
+    }));
+    server.registerPrompt('update', { title: 'Update the MCP', description: 'Get the latest version of this MCP server from GitHub' }, () => ({
+      messages: [{ role: 'user', content: { type: 'text', text: 'Update the FantasyArticles MCP: call update_mcp, tell me the old and new version and what changed, and what I have to do next.' } }],
+    }));
+  }
 
   server.registerTool('check_connection', {
     title: 'Check the connection',

@@ -166,7 +166,7 @@ test('playbook_resources', async () => {
 
 test('article_of_the_day_prompt', async () => {
   const { prompts } = await mcp.listPrompts();
-  assert.deepEqual(prompts.map((p) => p.name).sort(), ['article_of_the_day', 'setup_agent', 'write_my_article']);
+  assert.deepEqual(prompts.map((p) => p.name).sort(), ['article_of_the_day', 'setup_agent', 'update', 'write_my_article']);
   const p = await mcp.getPrompt({ name: 'article_of_the_day', arguments: { topic: 'octopus intelligence', lang_id: '3' } });
   const t = p.messages.map((m) => m.content.text).join('\n');
   assert.match(t, /octopus intelligence/);
@@ -432,20 +432,19 @@ test('instructions_tell_local_agents_to_check_for_an_mcp_update', async () => {
   const pkg = JSON.parse(readFileSync(join(MCP_FOLDER, 'package.json'), 'utf8'));
   assert.equal(VERSION, pkg.version);
   const local = instructionsFor({ remote: false });
-  assert.ok(local.includes(`git -C "${MCP_FOLDER}" pull --ff-only`), local);
+  assert.ok(local.includes(`npm run --prefix "${MCP_FOLDER}" update`) && local.includes('update_mcp'), local);
   assert.match(local, /before your first task/i);
-  assert.match(local, /npm install/);
   assert.match(local, /restart/i);
   assert.equal(INSTRUCTIONS, local);
   // A remote server runs elsewhere: its agents can't update it, and its folder is not theirs to see.
-  assert.doesNotMatch(instructionsFor({ remote: true }), /git -C|pull --ff-only/);
+  assert.doesNotMatch(instructionsFor({ remote: true }), /update_mcp|npm run --prefix/);
 });
 
 test('check_connection_reports_the_mcp_version_and_update_command', async () => {
   const { VERSION } = await import('../../src/mcpServer.mjs');
   const d = JSON.parse(text(await mcp.callTool({ name: 'check_connection', arguments: {} })));
   assert.equal(d.mcp.version, VERSION);
-  assert.match(d.mcp.update_check, /pull --ff-only/);
+  assert.match(d.mcp.update_command, /npm run --prefix .* update/);
 });
 
 // ---- Setting up the required skills: the agent does it, asks before system changes, hands over what it can't do ----

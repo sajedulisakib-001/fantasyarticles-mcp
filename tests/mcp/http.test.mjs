@@ -144,6 +144,7 @@ test('sign_in_then_tools_act_with_that_key', async () => {
 
   const c = await mcpWith(t.json.access_token);
   const names = (await c.listTools()).tools.map((x) => x.name);
+  assert.ok(!names.includes('update_mcp'), 'a remote user must not update the owner\'s server');
   for (const n of ['create_post', 'get_playbook', 'start_article', 'list_categories']) assert.ok(names.includes(n), n);
   seen = [];
   const r = await c.callTool({ name: 'list_categories', arguments: {} });
