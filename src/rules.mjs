@@ -122,6 +122,14 @@ export const RULES = {
     text: 'Never give the user article text to publish by hand unless check_article passed it.',
     in: ['instructions', 'checklist', 'playbook/article-of-the-day.md'],
   },
+  socialTemplate: {
+    text: 'The website draws every picture for Facebook and Instagram in its own fixed template: use create_social_image, never another image tool, design or format.',
+    in: ['instructions', 'playbook/article-of-the-day.md'],
+  },
+  socialApproval: {
+    text: 'Publish on Facebook or Instagram only after the user saw exactly this picture and its caption and clearly said yes; ask again for every picture.',
+    in: ['instructions', 'playbook/article-of-the-day.md'],
+  },
   apiKey: {
     text: 'Never ask the user to paste their AI key into the chat.',
     in: ['instructions', 'playbook/setup.md', ...SETUP_FILES],
@@ -133,5 +141,6 @@ export const CONTRADICTIONS = [
   { rule: 'topicOrder', pattern: /choos\w* (?:the|a) topic from (?:the|what readers|content)|start from the report|picks the topic from what readers|choose from the content report/i },
   { rule: 'requiredSkills', pattern: /if (?:the )?humanizer (?:skill )?is installed|on every draft if installed|find-skills\*{0,2}[^.\n]{0,60}, or, without/i },
   { rule: 'apiKey', pattern: /ask the user for (?:the|their) (?:site address and (?:their|the user's) (?:AI )?key|AI key)|site address and the user's AI key/i },
+  { rule: 'socialApproval', pattern: /never post to social media yourself/i },
   { rule: 'images', pattern: /images are added from public URLs/i },
 ];

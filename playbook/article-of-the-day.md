@@ -275,7 +275,27 @@ Read `get_playbook` part `images` for the steps, the editor and the tools the us
 
 ## 10. Prepare sharing (bring readers to the site)
 
-Write these for the user to post. **Never post to social media yourself.**
+### The picture for Facebook and Instagram
+
+The website draws every picture for Facebook and Instagram in its own fixed template: use create_social_image, never another image tool, design or format.
+
+1. Call `create_social_image` with the post id. `text` is the most surprising fact of the article in 2 to 5 short sentences
+   (50 to 420 characters), understandable without the article, with `**two stars**` around the key phrases (about a third of
+   the text). Only facts and numbers that are in the article. No link, hashtag or emoji: the site adds "Visit:" and its address.
+2. `caption`: 1 to 3 sentences that add something, then 3 to 5 fitting hashtags. The site adds the link and the photo credit.
+3. Look at the picture it returns. The photo must be clear, show the subject above the words and have no other text or logo in it.
+   If not, upload a better photo and make the picture again with its `image_id`.
+4. Show the user the picture's address and the caption, and ask whether to publish it, and where.
+   Publish on Facebook or Instagram only after the user saw exactly this picture and its caption and clearly said yes; ask again for every picture.
+5. The article must be public first. Then call `publish_social_image` and report exactly what it answers for each platform.
+   If the outcome is unknown, never try again yourself.
+
+If the key has no permission for this, or the site is older, say so in one line and go on.
+
+### Texts for other places
+
+Write these for the user to post. You can't post them yourself.
+
 
 - 3 to 5 short pieces cut from the article, each linking to it:
   - a 2-line hook post for X or Threads;

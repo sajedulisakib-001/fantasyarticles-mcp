@@ -72,4 +72,4 @@ Tell the user:
 - which of their points you used, and any you left out, with the reason;
 - facts you corrected or couldn't confirm;
 - which skills you used;
-- the sharing pieces.
+- the sharing pieces, and the picture for Facebook and Instagram (step 10 of the article-of-the-day playbook).

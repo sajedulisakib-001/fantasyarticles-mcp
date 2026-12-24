@@ -9,6 +9,7 @@ import { registerImageTools } from './imageTools.mjs';
 import { registerPlaybook } from './playbook.mjs';
 import { acceptTextValues } from './lenient.mjs';
 import { RULES } from './rules.mjs';
+import { registerSocial } from './social.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
 export { VERSION, MCP_FOLDER };
@@ -28,6 +29,7 @@ const BASE_INSTRUCTIONS =
       + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} ${RULES.noOwnCsv.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `
+      + `${RULES.socialTemplate.text} ${RULES.socialApproval.text} `
       + 'Use list_categories before create_post or create_category. Upload images first (find_images, fetch_image, upload_image), then pass image_id and paste the html of the others into the content. '
       + 'Post content is the article body only, an HTML fragment (p, h2, h3, lists, links, images, tables): never a whole page with <html>, <head>, <body>, <header>, <footer> or <h1>. '
       + 'To move posts to another copy of the site, use export_posts_csv and tell the owner to use Admin → Bulk Post Upload. '
@@ -47,6 +49,7 @@ export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
   registerTools(server, client, { manualDir, remote, siteUrl });
   registerResearch(server, { fetchPage, remote });
   registerImageTools(server, { remote, defaultDir: manualDir });
+  registerSocial(server, client, { siteUrl });
   registerPlaybook(server, { client, remote });
   return server;
 }
