@@ -59,7 +59,7 @@ test('tools_registered', async () => {
   const { tools } = await mcp.listTools();
   const expected = ['list_posts', 'get_post', 'create_post', 'update_post', 'upload_image', 'list_categories',
     'create_category', 'update_category', 'list_tags', 'create_tag', 'list_recent_comments', 'export_posts_csv',
-    'get_content_insights', 'add_insight_note', 'check_connection', 'find_images', 'check_article'];
+    'get_content_insights', 'add_insight_note', 'check_connection', 'find_images', 'check_article', 'update_mcp'];
   assert.deepEqual(tools.map((t) => t.name).sort(), [...expected].sort());
   assert.deepEqual([...TOOL_NAMES].sort(), [...expected].sort());
   const create = tools.find((t) => t.name === 'create_post');
