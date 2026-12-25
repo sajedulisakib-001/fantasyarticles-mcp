@@ -6,7 +6,8 @@ import { isPlugin } from './env.mjs';
 import { MCP_FOLDER } from './update.mjs';
 import { homedir } from 'node:os';
 import { fetchImageFile } from './netguard.mjs';
-import { lookupImageRef, fileOrigin, rememberFile } from './images.mjs';
+import { addWebImage, lookupImageRef, fileOrigin, rememberFile } from './images.mjs';
+import { readWebImage } from './webImage.mjs';
 import { editImage, previewOf } from './imageEdit.mjs';
 import { getArticle } from './session.mjs';
 
@@ -32,7 +33,7 @@ async function saveNew(folder, name, ext, data) {
   throw new Error('Could not pick a new file name.');
 }
 
-export function registerImageTools(server, { remote = false, fetchFile = fetchImageFile, defaultDir }) {
+export function registerImageTools(server, { remote = false, fetchFile = fetchImageFile, fetchPageHtml, defaultDir }) {
   const articleId = z.string().max(100).describe('The ARTICLE ID from start_article');
   const folder = z.string().max(500).optional().describe('Absolute path of your working folder; the image goes into its fantasyarticles-images folder');
   /** The article's image folder: in the agent's working folder, else where the server was started, else Downloads. */
@@ -43,9 +44,36 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     return join(base, IMAGES_FOLDER, id);
   };
 
+  server.registerTool('use_web_image', {
+    title: 'Use a free image from another website',
+    description: 'For a picture you found on another website that is free to use. The MCP opens the page, checks that it links an open licence (CC0, public domain, CC BY or CC BY-SA), '
+      + 'names the maker and shows this picture, and returns an image_ref for fetch_image and upload_image, with its credit. Try find_images first. '
+      + 'Never for pictures whose page gives no such licence, and never say a licence that is not there.',
+    inputSchema: {
+      article_id: articleId,
+      page_url: z.string().url().max(2000).describe('The web page that shows the picture, its maker and its licence'),
+      image_url: z.string().url().max(2000).describe('The address of the picture, as that page shows or links it (JPG, PNG or WEBP)'),
+      title: z.string().min(3).max(200).describe('The title of the picture on that page, or what it shows'),
+      creator: z.string().min(2).max(120).describe('The maker, exactly as the page writes the name'),
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async (a) => {
+    if (!getArticle(a.article_id)) return fail(NO_ARTICLE);
+    const byHand = remote ? ' Choose another picture with find_images.'
+      : ' Choose another picture with find_images, or ask the user: they can open the page in their browser, check the licence, save the picture, and give you the file. Then use upload_image with file_path and a credit that names the maker, the website and the licence.';
+    try {
+      const { image, problem, blocked } = await readWebImage(a, { fetchPageHtml });
+      if (blocked) return fail(`This website doesn't let programs open its pages (${problem}). Don't try to get around that.${byHand}`);
+      if (problem) return fail(`Not usable: ${problem}.${byHand}`);
+      return reply({ ...addWebImage(image), next_step: 'Check on the page that the licence is for this picture and not only for the text. Then look at it with fetch_image.' });
+    } catch (err) {
+      return fail(`error: ${err.message}`);
+    }
+  });
+
   server.registerTool('fetch_image', {
     title: 'Look at an image',
-    description: 'Open an image from find_images so you can see it'
+    description: 'Open an image from find_images so you can see it. Open one at a time and wait for the answer: image hosts refuse many at once'
       + (remote ? '. ' : ', and save it in your working folder (fantasyarticles-images/<article id>) ready for edit_image or upload_image. ')
       + 'Required for every web image before upload_image: check that it shows the right subject, place and time, and has no watermark or offensive content. The licence and credit stay attached.',
     inputSchema: { article_id: articleId, image_ref: z.string().max(100), ...(remote ? {} : { folder }) },
@@ -55,7 +83,12 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     const img = lookupImageRef(a.image_ref);
     if (!img) return fail('validation_failed: Unknown or expired image_ref. Call find_images again.');
     const got = await fetchFile(img.url);
-    if (got.busy) return fail('The image host is busy (HTTP 429). Go on with another step, and open this same image again in a few minutes. Don\'t try many images one after another, and don\'t download it another way.');
+    if (got.queued) return fail('Not opened yet: too many images were requested at once. Open this same image_ref again now, and open images one by one.');
+    if (got.busy) {
+      const s = Math.max(got.retryIn || 60, 30);
+      return fail(`The image host is busy and asks to wait ${s < 90 ? `${s} seconds` : `about ${Math.ceil(s / 60)} minutes`}. Go on with another step (text, sources, SEO), then open this same image_ref again. `
+        + (s > 600 ? 'That is long: an image from another website in find_images is fine too. ' : '') + 'Don\'t download it another way.');
+    }
     if (!got.ok) return fail(`Could not open this image: ${got.reason}. Choose another one from find_images; don't download it another way.`);
     try {
       const preview = await previewOf(got.data).catch(() => { throw new Error('The file is not a readable image. Choose another one.'); });
@@ -67,6 +100,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
       let path;
       if (!remote) {
         path = await saveNew(dirFor(a.article_id, a.folder), img.credit.text.replace(/^"|".*$/g, ''), { 'image/png': 'png', 'image/webp': 'webp' }[got.type] || 'jpg', got.data);
+        img.file = path;
         rememberFile(got.data, { credit: img.credit, editedCredit: img.editedCredit, edited: false });
       }
       return reply({ image_ref: a.image_ref, ...(path ? { file_path: path } : {}), width: img.width, height: img.height, credit: img.credit.text,

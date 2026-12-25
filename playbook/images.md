@@ -8,7 +8,12 @@ Never download a web image with curl, wget, a browser or a script: only this MCP
 
 ## The steps for each image
 
-1. **Find:** `find_images` with 2 to 4 concrete words. Try 2 or 3 searches.
+1. **Find:** `find_images` with 2 to 4 concrete words. Try 2 or 3 searches. It searches several free sources together;
+   `source` picks one: `nasa` for space and Earth, `nature` for animals and plants, `art` for old paintings and objects,
+   `pexels` and `pixabay` for everyday subjects (they need the user's free keys).
+   Found a better free picture on another website? `use_web_image` opens its page and checks the licence. If the page
+   refuses programs or gives no clear licence, don't use it another way: choose another picture, or ask the user to check
+   and save it themselves.
 2. **Look:** `fetch_image` shows you the picture and saves it in `fantasyarticles-images/<article id>` in your working
    folder (pass the folder's path as `folder`). Look at every image before you use it: right subject, right place and time,
    no watermark; if you are not sure, choose another. For history, check the era: clothes, buildings, machines, the date on

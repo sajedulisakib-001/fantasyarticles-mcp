@@ -46,10 +46,27 @@ export const instructionsFor = ({ remote = false } = {}) => (remote ? '' : UPDAT
 
 export const INSTRUCTIONS = instructionsFor();
 
+/**
+ * Some AI apps fill in every optional field, with "" or null for "not used". Where the field doesn't accept that value,
+ * it is left out instead of refusing the whole call. A field that accepts "" (to clear something) still gets it.
+ */
+function ignoreEmptyOptions(server) {
+  const check = server.validateToolInput?.bind(server);
+  if (!check) return;
+  server.validateToolInput = (tool, args, name) => {
+    const shape = tool.inputSchema?.shape;
+    if (!shape || !args || typeof args !== 'object') return check(tool, args, name);
+    const used = Object.entries(args).filter(([key, value]) => !((value === '' || value === null) && shape[key]
+      && !shape[key].safeParse(value).success && shape[key].safeParse(undefined).success));
+    return check(tool, Object.fromEntries(used), name);
+  };
+}
+
 export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
   acceptTextValues(server);
   const client = createClient({ siteUrl, token });
+  ignoreEmptyOptions(server);
   registerTools(server, client, { manualDir, remote, siteUrl });
   registerResearch(server, { fetchPage, remote });
   registerImageTools(server, { remote, defaultDir: manualDir });

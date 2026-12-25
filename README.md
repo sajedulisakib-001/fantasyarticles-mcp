@@ -252,8 +252,9 @@ The AI can't save an article until the server has checked it (`check_article`):
 
 - **Real sources:** at least 5 sources from 4 different sites (8 from 6 when you ask for maximum effort). The server opens each page and looks for the
   sentence the AI quotes from it, so made-up facts and links fail. Every source must be linked in the article.
-- **Licensed images, several per post:** at least 2 images (4 at maximum effort), each opened and looked at by the AI. They must come from `find_images` (Openverse: CC0, public domain,
-  CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
+- **Licensed images, several per post:** at least 2 images (4 at maximum effort), each opened and looked at by the AI. They must come from `find_images` (Openverse, Wikimedia Commons, NASA, iNaturalist, the Cleveland Museum of Art, and
+  Pexels and Pixabay with your free keys: `npm run photos`), from another website whose open licence `use_web_image` has
+  checked (CC0, public domain, CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
   credit. The credit (title, creator, licence) is saved as the image caption and added under the article
   or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) must be installed,

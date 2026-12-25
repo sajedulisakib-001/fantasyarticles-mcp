@@ -219,7 +219,7 @@ Read `get_playbook` part `images` for the steps, the editor and the tools the us
 2. **Images come only from find_images, from the user, or from an image tool the user chose: never copy one from another web
    page.** Never download a web image with curl, wget, a browser or a script: only this MCP's image tools may fetch one.
 3. `find_images` with 2–4 concrete words (`"octopus reef"`, not a sentence). It returns only licences that allow use on a site
-   that earns money: CC0, public domain, CC BY and CC BY-SA. Never non-commercial (NC) or no-derivatives (ND) images.
+   that earns money: CC0, public domain, CC BY, CC BY-SA, and the free licences of Pexels and Pixabay. Never non-commercial (NC) or no-derivatives (ND) images.
 4. Look at every image before you use it: right subject, right place and time, no watermark; if you are not sure, choose
    another. `fetch_image` shows it to you.
 5. `edit_image` for the featured image (16:9, 1200 wide) and wherever a crop or a light correction makes it clearer.
