@@ -18,9 +18,11 @@ at telling the user what to do.
    Never invent or guess either. Never ask the user to paste their AI key into the chat.
 4. **Ask the user to run the setup** in a terminal in this folder, and to tell you when it's done. Give them the exact
    command with the address and your app filled in; it asks for the key there. This one step is theirs, because of the key:
+   Write the command in the chat, starting with `cd` and this folder's full path, so they can paste it anywhere. If you ran
+   the setup yourself and the site refused the key, the setup is not done: show the user the command it printed.
 
    ```bash
-   npm run setup -- --site <site address> --app <your app>
+   cd "<full path of this folder>" && npm run setup -- --site <site address> --app <your app>
    ```
 
    `<your app>` is the app you are running in:

@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -138,4 +138,57 @@ test('node_command_prefers_the_stable_path_on_PATH', async () => {
   writeFileSync(join(dir, process.platform === 'win32' ? 'node.exe' : 'node'), '');
   assert.equal(nodeCommand({ PATH: `${dir}${process.platform === 'win32' ? ';' : ':'}/usr/bin` }), join(dir, process.platform === 'win32' ? 'node.exe' : 'node'));
   assert.equal(nodeCommand({ PATH: join(tmpdir(), 'fa-no-such-dir') }), process.execPath);
+});
+
+test('refused_or_missing_key_gives_the_agent_the_whole_command', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fa-env-'));
+  const envFile = join(dir, '.env');
+  const env = { HOME: mkdtempSync(join(tmpdir(), 'fa-home-')), MCP_ENV_FILE: envFile };
+  const command = `cd "${dirname(dirname(SERVER_PATH))}" && npm run setup -- --site ${siteUrl} --app vscode`;
+  const missing = await run(['--site', siteUrl, '--app', 'vscode'], env);
+  assert.equal(missing.status, 2);
+  assert.ok(missing.out.includes(command), missing.out);
+  writeFileSync(envFile, 'AI_API_TOKEN=fa_old_key_of_another_site_123\n');
+  const refused = await run(['--site', siteUrl, '--app', 'vscode'], env);
+  assert.equal(refused.status, 1);
+  assert.ok(refused.out.includes(command), refused.out);
+  assert.match(refused.out, /NOT finished/);
+  assert.doesNotMatch(refused.out, /fa_old_key/);
+});
+
+// Needs a real terminal, which python3 can provide.
+const PTY = `
+import os, pty, sys, time
+pid, fd = pty.fork()
+if pid == 0: os.execvp(sys.argv[2], sys.argv[2:])
+out, keys, seen = b'', sys.argv[1].split(','), 0
+while True:
+    try: d = os.read(fd, 4096)
+    except OSError: break
+    if not d: break
+    out += d
+    if keys and out.count(b'then press Enter') > seen:
+        seen += 1; time.sleep(0.3); os.write(fd, keys.pop(0).encode() + b'\\r')
+sys.stdout.write(out.decode()); sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))`;
+const hasPty = process.platform !== 'win32' && spawnSync('python3', ['-c', 'import pty, os; os.waitstatus_to_exitcode']).status === 0;
+
+test('terminal_asks_for_a_new_key_when_the_saved_one_is_refused', { skip: !hasPty, timeout: 30000 }, async () => {
+  for (const saved of ['fa_old_key_of_another_site_123', '']) {
+    const envFile = join(mkdtempSync(join(tmpdir(), 'fa-env-')), '.env');
+    writeFileSync(envFile, `SITE_DIR=../web\n${saved ? `AI_API_TOKEN=${saved}\n` : ''}`);
+    const p = spawn('python3', ['-c', PTY, `fa_typed_wrong_1,${GOOD}`, process.execPath, SETUP, '--site', siteUrl],
+      { env: { PATH: process.env.PATH, HOME: mkdtempSync(join(tmpdir(), 'fa-home-')), MCP_ENV_FILE: envFile }, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { out += d; });
+    const status = await new Promise((r) => p.on('close', r));
+    assert.equal(status, 0, out);
+    assert.match(out, /Connected to/);
+    if (saved) assert.match(out, /saved here, so a new one is needed/);
+    assert.ok(!out.includes(GOOD) && !out.includes('fa_typed_wrong_1'), 'the key must stay hidden');
+    const text = readFileSync(envFile, 'utf8');
+    assert.match(text, new RegExp(`^AI_API_TOKEN=${GOOD}$`, 'm'));
+    assert.match(text, /^SITE_DIR=\.\.\/web$/m);
+    assert.equal(text.match(/AI_API_TOKEN/g).length, 1);
+  }
 });
