@@ -5,6 +5,9 @@ or says "setup", "set this up", "install", "connect", "add this", or anything li
 this MCP server and connect it to yourself, in the app you are running in.** Do it yourself, end to end. Don't stop
 at telling the user what to do.
 
+**Already installed as a plugin?** If your app has a `fantasyarticles` plugin or extension, don't install anything again: call
+`check_connection` and follow it.
+
 ## Set it up
 
 1. **Get the code** (skip if you are already inside this folder):

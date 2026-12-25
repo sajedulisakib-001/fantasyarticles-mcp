@@ -2,11 +2,13 @@
 // npm run update, and the update_mcp tool: gets the latest version from GitHub and installs its packages.
 // It only ever moves forward: the user's own changes are never overwritten, stashed or reset.
 // Built-in modules only, so it also works when node_modules is missing or broken.
+import { isMain } from './env.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, spawnSync } from 'node:child_process';
 import { MCP_FOLDER } from './update.mjs';
+import { isPlugin } from './env.mjs';
 
 const run = (cmd, args, cwd, timeout) => new Promise((resolve) => {
   const windowsNpm = cmd === 'npm' && process.platform === 'win32';
@@ -27,6 +29,9 @@ export async function updateMcp({ folder = MCP_FOLDER, install = npmInstall } = 
   const git = (...args) => run('git', args, folder, 60000);
   const fail = (message) => ({ status: 'failed', from, to: versionIn(folder), message });
 
+  if (isPlugin()) {
+    return fail('This is a plugin, so the app that installed it updates it: update fantasyarticles on the app\'s plugin page, then reload it.');
+  }
   const top = await git('rev-parse', '--show-prefix');
   if (top.missing) return fail('Git is not installed. Install it from https://git-scm.com, then update again.');
   if (!top.ok || top.out) {
@@ -76,7 +81,7 @@ export async function updateMcp({ folder = MCP_FOLDER, install = npmInstall } = 
   return { status: 'updated', from, to, message: from === to ? `Updated (still version ${to}).` : `Updated from ${from} to ${to}.`, changes: log.split('\n').filter(Boolean) };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   console.log('Checking GitHub for a newer version …');
   const r = await updateMcp();
   console.log(r.status === 'failed' ? `NOT UPDATED: ${r.message}` : r.message);

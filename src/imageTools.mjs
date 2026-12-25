@@ -1,7 +1,9 @@
 // fetch_image and edit_image: look at a licensed image, keep it in the agent's working folder, and edit it there.
 import { z } from 'zod';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
+import { isPlugin } from './env.mjs';
+import { MCP_FOLDER } from './update.mjs';
 import { homedir } from 'node:os';
 import { fetchImageFile } from './netguard.mjs';
 import { lookupImageRef, fileOrigin, rememberFile } from './images.mjs';
@@ -37,7 +39,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
   const dirFor = (id, given) => {
     if (given && !isAbsolute(given)) throw new Error('folder must be an absolute path.');
     const cwd = process.cwd();
-    const base = given || (['/', homedir()].includes(cwd) || /^[A-Z]:\\(Windows.*)?$/i.test(cwd) ? defaultDir || join(homedir(), 'Downloads') : cwd);
+    const base = given || (['/', homedir()].includes(cwd) || (isPlugin() && resolve(cwd) === resolve(MCP_FOLDER)) || /^[A-Z]:\\(Windows.*)?$/i.test(cwd) ? defaultDir || join(homedir(), 'Downloads') : cwd);
     return join(base, IMAGES_FOLDER, id);
   };
 

@@ -1,5 +1,7 @@
 // What to do when the site refuses or can't be reached: used by check_connection and by `npm run setup`.
 // Each line says who can fix it: the person using the MCP, or the site owner (only they can change the server).
+import { isPlugin, pluginSetupCommand, USER_ENV_FILE } from './env.mjs';
+
 const RESTART = 'Restart the MCP server (or your AI app) after changing its .env file.';
 
 const FIXES = {
@@ -43,7 +45,13 @@ const FIXES = {
   ],
 };
 
+/** A plugin has no folder of its own to run commands in: name its settings and its full setup command. */
+const forPlugin = (step) => step
+  .replaceAll('npm run setup', pluginSetupCommand())
+  .replaceAll('the MCP\'s .env', `the plugin's settings or ${USER_ENV_FILE}`);
+
 /** Plain-language steps for an error code from the site. */
 export function connectionHelp(code) {
-  return FIXES[code] || FIXES.default;
+  const steps = FIXES[code] || FIXES.default;
+  return isPlugin() ? steps.map(forPlugin) : steps;
 }

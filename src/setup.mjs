@@ -4,6 +4,7 @@
 // 1. checks the site address and key against the site's AI API,
 // 2. saves them in this folder's private .env (the key is never written into an app's settings),
 // 3. adds this MCP server to the chosen AI app(s), backing up any config file it changes.
+import { isMain } from './env.mjs';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, chmodSync } from 'node:fs';
 import { dirname, join, delimiter, isAbsolute } from 'node:path';
 import { homedir, platform } from 'node:os';
@@ -13,12 +14,12 @@ import { createInterface } from 'node:readline/promises';
 import { installSkill } from './wake.mjs';
 import { createClient } from './client.mjs';
 import { isPlaceholderSite, isPlaceholderToken } from './config.mjs';
-import { DEFAULT_ENV_FILE, loadLocalEnv } from './env.mjs';
+import { DEFAULT_ENV_FILE, USER_ENV_FILE, loadLocalEnv } from './env.mjs';
 import { connectionHelp } from './help.mjs';
 
 export const SERVER_PATH = fileURLToPath(new URL('./server.mjs', import.meta.url));
 export const SERVER_NAME = 'fantasyarticles';
-export const APPS = ['claude-code', 'claude-desktop', 'cline', 'cursor', 'windsurf', 'vscode', 'gemini', 'codex', 'antigravity'];
+export const APPS = ['claude-code', 'claude-desktop', 'cline', 'cursor', 'windsurf', 'vscode', 'gemini', 'codex', 'antigravity', 'plugin'];
 
 /** --site URL --token KEY --app a,b (or repeated) --print --no-check */
 export function parseArgs(argv) {
@@ -145,6 +146,7 @@ const codexToml = () => `\n[mcp_servers.${SERVER_NAME}]\ncommand = ${JSON.string
 /** Adds the server to one app. Returns a list of plain-language lines for the report. */
 export function registerApp(app, opts = {}) {
   const lines = [];
+  if (app === 'plugin') return ['Plugin: your AI app already added it, so only the address and key were saved.'];
   if (app === 'claude-code') {
     const r = spawnSync('claude', ['mcp', 'add', '--scope', 'user', SERVER_NAME, '--', nodeCommand(), SERVER_PATH], { encoding: 'utf8' });
     if (r.status === 0) lines.push('Claude Code: added (user scope). Run `claude mcp list` to see it.');
@@ -211,7 +213,8 @@ async function main() {
   }
   if (args.help) return console.log(USAGE);
 
-  const envFile = process.env.MCP_ENV_FILE || DEFAULT_ENV_FILE;
+  // A plugin's own folder is replaced on every update, so its key is saved in the user's folder.
+  const envFile = process.env.MCP_ENV_FILE || (args.apps.includes('plugin') ? USER_ENV_FILE : DEFAULT_ENV_FILE);
   const current = {};
   loadLocalEnv(envFile, current);
   const ask = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
@@ -241,7 +244,8 @@ async function main() {
 
   if (!args.print) {
     const text = existsSync(envFile) ? readFileSync(envFile, 'utf8') : '';
-    writeFileSync(envFile, upsertEnv(text, { SITE_URL: site, AI_API_TOKEN: token }));
+    mkdirSync(dirname(envFile), { recursive: true, mode: 0o700 });
+    writeFileSync(envFile, upsertEnv(text, { SITE_URL: site, AI_API_TOKEN: token }), { mode: 0o600 });
     try { chmodSync(envFile, 0o600); } catch { /* Windows */ }
     console.log(`Saved the site address and key in ${envFile} (private to you).`);
   }
@@ -260,7 +264,7 @@ async function main() {
     + ' "check the FantasyArticles connection" and "set up FantasyArticles".');
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   main().catch((err) => {
     console.error(err.message);
     process.exit(1);

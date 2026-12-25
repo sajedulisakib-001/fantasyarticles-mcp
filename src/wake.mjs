@@ -2,6 +2,7 @@
 // npm run wake: for an agent (or person) that wants to use FantasyArticles but doesn't see its tools.
 // An AI app starts this server by itself. When it didn't, this finds out why, repairs what it can, starts the server
 // once to prove that it runs, and says what is left to do. It never asks for or prints the key.
+import { isMain } from './env.mjs';
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
@@ -34,7 +35,7 @@ description: Use whenever the user asks for anything from FantasyArticles or its
 }
 
 export function skillFolders(app, home = homedir()) {
-  if (app === 'claude-desktop') return []; // It has no skills folder on disk
+  if (app === 'claude-desktop' || app === 'plugin') return []; // No skills folder on disk; a plugin brings its own skill
   if (app === 'claude-code') return [join(home, '.claude', 'skills')];
   const shared = join(home, '.agents', 'skills');
   return app === 'antigravity' ? [shared, join(home, '.gemini', 'antigravity', 'skills')] : [shared];
@@ -108,6 +109,6 @@ async function main() {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   main().then((code) => { process.exitCode = code; }, (err) => { console.error(`NOT RUNNING: ${err.message}`); process.exitCode = 1; });
 }

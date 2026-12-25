@@ -16,3 +16,6 @@ Thumbs.db
 
 # Benchmark output
 bench/results/
+
+# src/plugin.mjs is installing the packages
+.installing/

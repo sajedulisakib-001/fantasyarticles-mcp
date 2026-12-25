@@ -48,6 +48,29 @@ npm install
 npm run setup -- --site https://their-site.example --app <your app>
 ```
 
+## Install as a plugin (from the GitHub link)
+
+Many AI apps can add this repository as a plugin. You need Node.js 20 or newer on your computer.
+
+| App | How to add it |
+|---|---|
+| Claude (desktop app) | Add marketplace → `https://github.com/sajedulisakib-001/fantasyarticles-mcp`, then install **fantasyarticles** |
+| Claude Code | `/plugin marketplace add sajedulisakib-001/fantasyarticles-mcp`, then `/plugin install fantasyarticles@fantasyarticles` |
+| Codex, ChatGPT desktop app | `codex plugin marketplace add sajedulisakib-001/fantasyarticles-mcp`, then install it in the app |
+| GitHub Copilot CLI | `copilot plugin install sajedulisakib-001/fantasyarticles-mcp` |
+| VS Code | Agent Customizations → Plugins → add → the repository link |
+| Gemini CLI | `gemini extensions install https://github.com/sajedulisakib-001/fantasyarticles-mcp` |
+| Antigravity | `agy plugin install https://github.com/sajedulisakib-001/fantasyarticles-mcp` |
+| Devin Desktop (before: Windsurf), Devin CLI | `devin plugins install sajedulisakib-001/fantasyarticles-mcp` |
+| Cursor | A team admin can import the repository as a team marketplace. Everyone else: use the setup command below |
+| Cline, Claude Desktop's own MCP list, other apps | No plugins from a link: use the setup command below |
+
+Then give it your site address and AI key: fill in the plugin's settings if your app shows them (Claude, Gemini CLI), or ask
+your AI *"check the FantasyArticles connection"* and run the command it shows in a terminal. That command saves them in
+`.fantasyarticles/.env` in your home folder, private to you, so a plugin update doesn't remove them. Reload the plugin afterwards.
+
+The app updates the plugin. Use either the plugin or the setup command below in one app, not both, or it has every tool twice.
+
 ## Setup (each user)
 
 1. **Get your AI key:** on the site, **Admin → My AI keys → Create a new key**. Tick what the AI may do, enter
