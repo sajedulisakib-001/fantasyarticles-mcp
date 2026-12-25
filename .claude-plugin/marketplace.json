@@ -1,0 +1,16 @@
+{
+  "name": "fantasyarticles",
+  "description": "The FantasyArticles plugin for AI apps",
+  "owner": {
+    "name": "FantasyArticles",
+    "url": "https://github.com/sajedulisakib-001"
+  },
+  "plugins": [
+    {
+      "name": "fantasyarticles",
+      "source": "./",
+      "description": "Write and manage articles on your own FantasyArticles site: research, pictures, checks and drafts, with your own key.",
+      "category": "productivity"
+    }
+  ]
+}

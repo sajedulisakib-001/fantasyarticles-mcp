@@ -1,0 +1,20 @@
+{
+  "name": "fantasyarticles",
+  "interface": {
+    "displayName": "FantasyArticles"
+  },
+  "plugins": [
+    {
+      "name": "fantasyarticles",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/sajedulisakib-001/fantasyarticles-mcp.git"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

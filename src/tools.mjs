@@ -1,4 +1,5 @@
 // MCP tool definitions. One tool per AI API endpoint; there is deliberately no delete tool.
+import { isPlugin } from './env.mjs';
 import { z } from 'zod';
 import { open, readFile, stat } from 'node:fs/promises';
 import { extname, isAbsolute, resolve, join } from 'node:path';
@@ -536,7 +537,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   /** The version and, when the files changed after the start, the restart notice. */
   const mcpInfo = () => {
     const notice = restartNotice();
-    return { version: VERSION, update_command: UPDATE_COMMAND, restart_needed: Boolean(notice), ...(notice ? { restart: notice } : {}) };
+    return { version: VERSION, update_command: isPlugin() ? 'update the fantasyarticles plugin in the app' : UPDATE_COMMAND, restart_needed: Boolean(notice), ...(notice ? { restart: notice } : {}) };
   };
 
   // Only for an app on this computer: a remote user must not change the owner's installation.

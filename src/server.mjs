@@ -8,16 +8,18 @@
 // The site address comes from app.baseURL in the site's .env.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { resolveSiteUrl, dropPlaceholders } from './config.mjs';
-import { loadLocalEnv } from './env.mjs';
+import { loadLocalEnv, loadUserEnv, isPlugin, pluginSetupCommand } from './env.mjs';
 import { createMcpServer } from './mcpServer.mjs';
 
 // mcp/.env is read here, so an agent's config only needs "node /path/to/src/server.mjs".
 // Variables the agent's config sets win. MCP_ENV_FILE points to another file (tests use it).
 // Made-up values (an agent wrote "placeholder" into the settings) are ignored, wherever they are.
-const FIX = 'Ask the user to run this in a terminal in the MCP folder: npm run setup -- --site <their site address> --app <app>. '
+const FIX = `Ask the user to run this in a terminal${isPlugin() ? `: ${pluginSetupCommand('<their site address>')}` : ' in the MCP folder: npm run setup -- --site <their site address> --app <app>'}. `
   + 'It asks for their AI key and saves both.';
 const made = dropPlaceholders(process.env);
 loadLocalEnv(process.env.MCP_ENV_FILE || undefined);
+made.push(...dropPlaceholders(process.env));
+if (isPlugin() && !process.env.MCP_ENV_FILE) loadUserEnv(process.env);
 made.push(...dropPlaceholders(process.env));
 if (made.length) process.stderr.write(`fantasyarticles-mcp: ignored the placeholder value of ${[...new Set(made)].join(' and ')}.\n`);
 

@@ -10,13 +10,16 @@ import { registerPlaybook } from './playbook.mjs';
 import { acceptTextValues } from './lenient.mjs';
 import { RULES } from './rules.mjs';
 import { registerSocial } from './social.mjs';
+import { isPlugin, pluginSetupCommand } from './env.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
 export { VERSION, MCP_FOLDER };
 
 const BASE_INSTRUCTIONS =
       'Manage FantasyArticles content with the user\'s own key: you can only do what their key and role allow. New posts are drafts. There is no delete. '
-      + 'If check_connection fails, tell the user its how_to_fix steps and who can fix them (only the site owner can switch the AI API on); the setup command is: npm run setup -- --site <address> --app <app> (the user runs it in a terminal, where it asks for the key). '
+      + 'If check_connection fails, tell the user its how_to_fix steps and who can fix them (only the site owner can switch the AI API on); the setup command is: '
+      + `${isPlugin() ? pluginSetupCommand('<address>') : 'npm run setup -- --site <address> --app <app>'} `
+      + '(the user runs it in a terminal, where it asks for the key). '
       + `${RULES.apiKey.text} ${RULES.noPlaceholders.text} `
       + 'First time connected: call start_article with mode setup (or the setup_agent prompt) and check_connection. '
       + 'Before writing any article, call start_article (mode article_of_the_day, or my_article for the user\'s own topic and information) '
@@ -38,7 +41,8 @@ const BASE_INSTRUCTIONS =
       + 'Admin → Bulk Post Upload (or paste the article in Admin → Add Post).';
 
 /** The server instructions. On this computer they start with the update rule; a remote server's agents can't update it. */
-export const instructionsFor = ({ remote = false } = {}) => (remote ? '' : UPDATE_RULE) + BASE_INSTRUCTIONS;
+export const instructionsFor = ({ remote = false } = {}) => (remote ? '' : UPDATE_RULE)
+  + (isPlugin() ? BASE_INSTRUCTIONS.replaceAll('npm run setup', 'the setup command') : BASE_INSTRUCTIONS);
 
 export const INSTRUCTIONS = instructionsFor();
 

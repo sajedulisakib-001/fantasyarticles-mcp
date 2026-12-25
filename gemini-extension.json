@@ -1,0 +1,29 @@
+{
+  "name": "fantasyarticles",
+  "version": "1.6.0",
+  "description": "Write and manage articles on your own FantasyArticles site: research, pictures, checks and drafts, with your own key.",
+  "contextFileName": "skills/fantasyarticles/SKILL.md",
+  "mcpServers": {
+    "fantasyarticles": {
+      "command": "node",
+      "args": [
+        "${extensionPath}/src/plugin.mjs"
+      ],
+      "cwd": "${extensionPath}"
+    }
+  },
+  "settings": [
+    {
+      "name": "Site address",
+      "description": "Your FantasyArticles site, for example https://your-site.example",
+      "envVar": "SITE_URL",
+      "sensitive": false
+    },
+    {
+      "name": "AI key",
+      "description": "From your site: Admin → My AI keys → Create a new key",
+      "envVar": "AI_API_TOKEN",
+      "sensitive": true
+    }
+  ]
+}

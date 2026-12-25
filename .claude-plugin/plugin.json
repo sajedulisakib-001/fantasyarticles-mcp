@@ -1,0 +1,44 @@
+{
+  "name": "fantasyarticles",
+  "version": "1.6.0",
+  "description": "Write and manage articles on your own FantasyArticles site: research, pictures, checks and drafts, with your own key.",
+  "author": {
+    "name": "FantasyArticles",
+    "url": "https://github.com/sajedulisakib-001"
+  },
+  "homepage": "https://github.com/sajedulisakib-001/fantasyarticles-mcp",
+  "repository": "https://github.com/sajedulisakib-001/fantasyarticles-mcp",
+  "keywords": [
+    "articles",
+    "writing",
+    "cms",
+    "mcp"
+  ],
+  "userConfig": {
+    "site_url": {
+      "type": "string",
+      "title": "Site address",
+      "description": "Your FantasyArticles site, for example https://your-site.example. Leave empty if you use the setup command.",
+      "required": false
+    },
+    "ai_key": {
+      "type": "string",
+      "title": "AI key",
+      "description": "From your site: Admin → My AI keys → Create a new key. Leave empty if you use the setup command.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "mcpServers": {
+    "fantasyarticles": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/src/plugin.mjs"
+      ],
+      "env": {
+        "SITE_URL": "${user_config.site_url}",
+        "AI_API_TOKEN": "${user_config.ai_key}"
+      }
+    }
+  }
+}
