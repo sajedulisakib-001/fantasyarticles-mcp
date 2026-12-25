@@ -8,6 +8,7 @@ import { isMain } from './env.mjs';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, chmodSync } from 'node:fs';
 import { dirname, join, delimiter, isAbsolute } from 'node:path';
 import { homedir, platform } from 'node:os';
+import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createInterface } from 'node:readline/promises';
@@ -18,6 +19,8 @@ import { DEFAULT_ENV_FILE, USER_ENV_FILE, loadLocalEnv } from './env.mjs';
 import { connectionHelp } from './help.mjs';
 
 export const SERVER_PATH = fileURLToPath(new URL('./server.mjs', import.meta.url));
+export const MCP_ROOT = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
+const KEY_QUESTION = 'Paste your AI key from Admin → My AI keys, then press Enter (it stays hidden): ';
 export const SERVER_NAME = 'fantasyarticles';
 export const APPS = ['claude-code', 'claude-desktop', 'cline', 'cursor', 'windsurf', 'vscode', 'gemini', 'codex', 'antigravity', 'plugin'];
 
@@ -190,6 +193,34 @@ export async function checkSite(site, token) {
   }
 }
 
+/** Asks in the terminal. With hidden, what the user types or pastes is not shown. */
+async function askUser(question, hidden = false) {
+  const out = new Writable({ write(chunk, enc, cb) { if (!hidden) process.stdout.write(chunk, enc); cb(); } });
+  const rl = createInterface({ input: process.stdin, output: out, terminal: true });
+  rl.on('SIGINT', () => { process.stdout.write('\n'); process.exit(130); });
+  if (hidden) process.stdout.write(question);
+  try {
+    return (await rl.question(hidden ? '' : question)).trim();
+  } finally {
+    rl.close();
+    if (hidden) process.stdout.write('\n');
+  }
+}
+
+/** What an AI agent must show the user when a key is needed: the whole command, ready to paste. */
+export function keyCommandHelp(site, apps, root = MCP_ROOT) {
+  const cmd = `cd "${root}" && npm run setup -- --site ${site || 'https://your-site.example'}${apps?.length ? ` --app ${apps.join(',')}` : ''}`;
+  return `A new AI key is needed, and only the user can enter it.
+AI agents: this setup is NOT finished. Show the user these steps and the command exactly as written:
+
+  1. Sign in to the site's admin, open "My AI keys" and create a key (it is shown only once, so copy it).
+  2. Open a terminal and paste this command. It asks for the key; the key stays hidden while it is pasted:
+
+     ${cmd}
+
+Never ask for the key in the chat, and don't guess the address of the admin: every site can have its own.`;
+}
+
 const USAGE = `FantasyArticles MCP setup
 
   npm run setup -- --site https://your-site.example --token fa_your_key --app cline
@@ -217,14 +248,12 @@ async function main() {
   const envFile = process.env.MCP_ENV_FILE || (args.apps.includes('plugin') ? USER_ENV_FILE : DEFAULT_ENV_FILE);
   const current = {};
   loadLocalEnv(envFile, current);
-  const ask = process.stdin.isTTY ? createInterface({ input: process.stdin, output: process.stdout }) : null;
-  const need = async (val, question) => (val || !ask ? val : (await ask.question(question)).trim());
+  const canAsk = Boolean(process.stdin.isTTY);
 
-  const site = cleanSite(await need(args.site || current.SITE_URL, 'Your FantasyArticles site address (https://…): '));
-  const token = String(await need(args.token || current.AI_API_TOKEN, 'Your AI key from Admin → My AI keys: ')).trim();
-  ask?.close();
+  const site = cleanSite(args.site || current.SITE_URL || (canAsk ? await askUser('Your FantasyArticles site address (https://…): ') : ''));
+  let token = String(args.token || current.AI_API_TOKEN || (canAsk ? await askUser(KEY_QUESTION, true) : '')).trim();
   if (!site || !token) {
-    console.error(`Missing ${!site ? 'a valid --site' : ''}${!site && !token ? ' and ' : ''}${!token ? '--token' : ''}.\n\n${USAGE}`);
+    console.error(`Missing ${!site ? 'a valid --site' : ''}${!site && !token ? ' and ' : ''}${!token ? '--token' : ''}.\n\n${site && !token ? keyCommandHelp(site, args.apps) : USAGE}`);
     process.exit(2);
   }
 
@@ -234,9 +263,17 @@ async function main() {
   }
 
   if (args.check) {
-    const r = await checkSite(site, token);
+    let r = await checkSite(site, token);
+    // A saved key can be old or belong to another site: ask for a new one instead of failing with it again.
+    for (let i = 0; canAsk && r.code === 'unauthorized' && i < 3; i++) {
+      console.log(i || args.token ? 'The site refused that key.' : 'The site refused the key that is saved here, so a new one is needed.');
+      const next = await askUser(KEY_QUESTION, true);
+      if (!next) break;
+      token = next;
+      r = await checkSite(site, token);
+    }
     if (!r.ok) {
-      console.error(`The site did not accept the connection (${r.code}: ${r.message}).\n- ${r.help.join('\n- ')}`);
+      console.error(`The site did not accept the connection (${r.code}: ${r.message}).\n- ${r.help.join('\n- ')}${r.code === 'unauthorized' ? `\n\n${keyCommandHelp(site, args.apps)}` : ''}`);
       process.exit(1);
     }
     console.log(`Connected to ${site} as ${r.user || 'your user'}. The key may: ${r.permissions.join(', ') || '(no permissions)'}.`);
