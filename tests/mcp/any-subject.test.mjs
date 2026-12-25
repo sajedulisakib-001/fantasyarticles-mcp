@@ -79,12 +79,32 @@ test('busy_services_are_asked_once_more_and_one_request_at_a_time', async () => 
   assert.equal(long.status, 429);
 });
 
-test('a_busy_image_host_is_asked_once_more_then_reported', async () => {
+test('image_hosts_are_asked_one_at_a_time_and_get_the_wait_they_ask_for', async () => {
   const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
-  const run = async (statuses) => { let n = 0; const r = await fetchImageFile('https://img.example/a.jpg', { lookup, retryAfterMs: 1, fetchImpl: async () => new Response('x', { status: statuses[n++], headers: { 'content-type': 'image/jpeg' } }) }); return [r.ok, Boolean(r.busy), n]; };
-  assert.deepEqual(await run([429, 200]), [true, false, 2]);
-  assert.deepEqual(await run([429, 429]), [false, true, 2]);
-  assert.deepEqual(await run([404]), [false, false, 1]);
+  let host = 0;
+  const run = async (answers) => {
+    let n = 0; const waits = []; const url = `https://img${++host}.example/a.jpg`;
+    const options = { lookup, wait: async (ms) => { waits.push(ms / 1000); }, fetchImpl: async () => { const [status, after] = answers[n++]; return new Response('x', { status, headers: { 'content-type': 'image/jpeg', ...(after ? { 'retry-after': after } : {}) } }); } };
+    const r = await fetchImageFile(url, options);
+    return { ok: r.ok, busy: r.busy === true, n, waits, again: () => fetchImageFile(url, options).then((x) => [x.busy, x.retryIn > 0, n]) };
+  };
+  const pick = ({ ok, busy, n, waits }) => [ok, busy, n, waits];
+  assert.deepEqual(pick(await run([[429], [200]])), [true, false, 2, [7]]);
+  assert.deepEqual(pick(await run([[429, '12'], [503], [200]])), [true, false, 3, [12, 15]]);
+  assert.deepEqual(pick(await run([[404]])), [false, false, 1, []]);
+  assert.deepEqual(pick(await run([[429, '300']])), [false, true, 1, []]);
+  const busy = await run([[429], [429], [429]]);
+  assert.deepEqual(pick(busy), [false, true, 3, [7, 15]]);
+  assert.deepEqual(await busy.again(), [true, true, 3], 'a busy host is not asked again before its time');
+
+  let running = 0; let most = 0;
+  const fetchImpl = async () => { most = Math.max(most, ++running); await new Promise((r) => setTimeout(r, 5)); running--; return new Response('x', { headers: { 'content-type': 'image/png' } }); };
+  const all = await Promise.all([1, 2, 3, 4, 5].map((i) => fetchImageFile(`https://many.example/${i}.png`, { lookup, fetchImpl })));
+  assert.deepEqual([all.every((r) => r.ok), most], [true, 1]);
+
+  const pauses = [];
+  for (const n of [1, 2]) await fetchImageFile(`https://upload.wikimedia.org/${n}.png`, { lookup, fetchImpl, wait: async (ms) => { pauses.push(ms); } });
+  assert.ok(pauses.length === 1 && pauses[0] > 6000 && pauses[0] <= 7000, 'Wikimedia: under 10 images a minute');
 });
 
 test('numbers_in_a_photo_title_are_not_claims', async () => {
@@ -94,4 +114,28 @@ test('numbers_in_a_photo_title_are_not_claims', async () => {
   assert.deepEqual((await check(a)).errors, []);
   a.content = a.content.replace('CAPTION', 'Baked at 487 degrees.');
   assert.match((await check(a)).errors.join(), /source pages: 487\./);
+});
+
+test('commons_too_busy_is_not_taken_for_no_pictures', async () => {
+  const { searchImages } = await import('../../src/images.mjs');
+  const { markBusy } = await import('../../src/polite.mjs');
+  for (const h of ['commons.wikimedia.org', 'api.openverse.org']) markBusy(`https://${h}`, 0); // left by the tests above
+  const page = { title: 'File:Reef.jpg', index: 1, imageinfo: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/1/12/Reef.jpg', width: 1000, height: 700, descriptionurl: 'https://commons.wikimedia.org/wiki/File:Reef.jpg', extmetadata: { License: { value: 'cc0' }, Artist: { value: 'Ann' } } }] };
+  const busy = { error: { code: 'cirrussearch-too-busy-error' } };
+  const search = (answers) => searchImages('reef', { busyWait: 1, fetchImpl: async (u) => (new URL(u).hostname.includes('openverse') ? json({ results: [] }) : json(answers.shift())) });
+  assert.equal((await search([busy, { query: { pages: [page] } }])).length, 1);
+  await assert.rejects(search([busy, busy]), /too-busy/);
+});
+
+test('images_are_not_requested_compressed', async (t) => {
+  // Wikimedia answers such requests with 429 (seen 2026-12-26: 3 of 3 refused, 6 of 6 without it accepted).
+  const https = (await import('node:https')).default;
+  const { fetchPage } = await import('../../src/netguard.mjs');
+  const seen = [];
+  t.mock.method(https, 'request', (u, o) => { seen.push(o.headers); throw new Error('stop'); });
+  const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
+  await fetchImageFile('https://img.example/z.jpg', { lookup });
+  await fetchPage('https://page.example/', { lookup });
+  assert.equal(seen[0]['Accept-Encoding'], undefined);
+  assert.match(seen[1]['Accept-Encoding'], /gzip/);
 });

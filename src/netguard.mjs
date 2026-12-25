@@ -1,5 +1,6 @@
 // Opens source pages for article checks, only on public internet addresses. Every redirect hop is checked, so a
 // page can't send the server to this computer or its local network (important when remote apps use the MCP).
+import { busySeconds, inTurn, markBusy, retryAfterSeconds } from './polite.mjs';
 import { isIP } from 'node:net';
 import { promises as dns } from 'node:dns';
 import http from 'node:http';
@@ -175,7 +176,8 @@ function pinnedRequest(url, lookup, headers = PAGE_HEADERS) {
       agent: false,
       lookup: pinnedLookup(lookup),
       timeout: TIMEOUT_MS,
-      headers: { ...headers, 'Accept-Encoding': 'gzip, deflate, br' },
+      // Never for images: they are compressed already, and Wikimedia refuses such requests with "429 too many requests".
+      headers: headers === IMAGE_HEADERS ? headers : { ...headers, 'Accept-Encoding': 'gzip, deflate, br' },
     }, (res) => {
       const enc = String(res.headers['content-encoding'] || '').toLowerCase();
       let stream = res;
@@ -219,7 +221,11 @@ async function openPublic(url, { lookup, fetchImpl, headers = PAGE_HEADERS }) {
       current = new URL(res.headers.get('location'), current).href;
       continue;
     }
-    if (res.status < 200 || res.status >= 300) return { status: res.status, reason: `the page answered HTTP ${res.status}` };
+    if (res.status < 200 || res.status >= 300) {
+      const retryAfter = res.headers.get('retry-after');
+      await res.body?.cancel().catch(() => {});
+      return { status: res.status, retryAfter, reason: `the page answered HTTP ${res.status}` };
+    }
     return { res, url: current };
   }
   return { reason: 'too many redirects' };
@@ -280,14 +286,63 @@ export async function fetchPage(url, { lookup = defaultLookup, fetchImpl } = {})
   return { ok: true, status: res.status, finalUrl: opened.url, text: pageText(await readLimited(res)) };
 }
 
+/** The HTML of a public page, for reading its licence links. */
+export async function fetchHtml(url, { lookup = defaultLookup, fetchImpl } = {}) {
+  const opened = await openPublic(url, { lookup, fetchImpl });
+  if (!opened.res) return { ok: false, status: opened.status, reason: opened.reason };
+  const type = (opened.res.headers.get('content-type') || '').toLowerCase();
+  if (type && !/text\/html|application\/xhtml/.test(type)) return { ok: false, reason: 'page_url must be the web page that shows the picture and its licence, not the file' };
+  return { ok: true, finalUrl: opened.url, html: await readLimited(opened.res) };
+}
+
+const isBusy = (status) => status === 429 || status === 503;
+const pause = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const LONGEST_WAIT = 45; // seconds with the time in the queue; AI apps stop waiting for a tool after about a minute
+const QUEUE_TIME = 35000;
+const GAP = 7000; // between two images of Wikimedia: programs without contact details get about 10 requests a minute
+const lastImage = new Map();
+
+/**
+ * Downloads a public image file, one at a time per host, as image hosts such as Wikimedia ask. A "too busy" answer is
+ * tried twice more after at least the wait the host asks for; after that the host is left alone until it may be asked again.
+ * @returns {Promise<{ok, data?: Buffer, reason?, busy?: boolean, retryIn?: number}>} retryIn in seconds
+ */
+export function fetchImageFile(url, options = {}) {
+  let host;
+  try { host = new URL(url).hostname; } catch { return Promise.resolve({ ok: false, reason: 'not a valid address' }); }
+  const asked = Date.now();
+  const { wait = pause } = options;
+  return inTurn(`image ${host}`, async () => {
+    const left = busySeconds(url);
+    if (left) return { ok: false, busy: true, retryIn: left, reason: 'the image host is busy' };
+    if (Date.now() - asked > QUEUE_TIME) return { ok: false, busy: true, queued: true, retryIn: 5, reason: 'other images are still being downloaded' };
+    const gap = host.endsWith('.wikimedia.org') ? (lastImage.get(host) ?? 0) + GAP - Date.now() : 0;
+    if (gap > 0) await wait(gap);
+    try {
+      return await downloadImage(url, options, (Date.now() - asked) / 1000);
+    } finally {
+      lastImage.set(host, Date.now());
+    }
+  });
+}
+
 /** Downloads a public image file (never from this computer or its network). @returns {Promise<{ok, data?: Buffer, reason?}>} */
-export async function fetchImageFile(url, { lookup = defaultLookup, fetchImpl, maxBytes = 30 * 1024 * 1024, retryAfterMs = 5000 } = {}) {
+async function downloadImage(url, { lookup = defaultLookup, fetchImpl, maxBytes = 30 * 1024 * 1024, wait = pause } = {}, waited = 0) {
   let opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
-  if (opened.status === 429) { // too busy: once more after a pause
-    await new Promise((r) => { setTimeout(r, retryAfterMs); });
+  for (const usual of [7, 15]) {
+    if (!isBusy(opened.status)) break;
+    const seconds = Math.max(retryAfterSeconds(opened.retryAfter), usual); // "1 second" is often still too soon
+    if (waited + seconds > LONGEST_WAIT) break;
+    waited += seconds;
+    await wait(seconds * 1000);
     opened = await openPublic(url, { lookup, fetchImpl, headers: IMAGE_HEADERS });
   }
-  if (!opened.res) return { ok: false, reason: opened.reason, busy: opened.status === 429 };
+  if (isBusy(opened.status)) {
+    const retryIn = retryAfterSeconds(opened.retryAfter) || 60;
+    if (retryIn > 10) markBusy(url, retryIn); // a short wait is for this image only: the next ones may work
+    return { ok: false, reason: opened.reason, busy: true, retryIn };
+  }
+  if (!opened.res) return { ok: false, reason: opened.reason, busy: false };
   const type = (opened.res.headers.get('content-type') || '').toLowerCase();
   if (!/^image\/(jpe?g|png|webp)/.test(type)) return { ok: false, reason: `not a JPG, PNG or WEBP image (${type || 'unknown type'})` };
   const chunks = [];

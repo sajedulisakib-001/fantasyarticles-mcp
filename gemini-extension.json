@@ -1,6 +1,6 @@
 {
   "name": "fantasyarticles",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Write and manage articles on your own FantasyArticles site: research, pictures, checks and drafts, with your own key.",
   "contextFileName": "skills/fantasyarticles/SKILL.md",
   "mcpServers": {

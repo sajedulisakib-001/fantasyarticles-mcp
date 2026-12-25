@@ -1,4 +1,6 @@
 // MCP tool definitions. One tool per AI API endpoint; there is deliberately no delete tool.
+import { SOURCES } from './imageSources.mjs';
+import { photosCommand } from './photoKeys.mjs';
 import { isPlugin } from './env.mjs';
 import { z } from 'zod';
 import { open, readFile, stat } from 'node:fs/promises';
@@ -308,24 +310,28 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   server.registerTool('find_images', {
     title: 'Find licensed images',
     description: 'Search openly licensed images the site may use, on any subject (CC0, public domain, CC BY, CC BY-SA from Flickr, Wikimedia, '
-      + 'museums …; never non-commercial or no-derivatives). Each result has an image_ref, licence, creator, source page and credit. '
+      + 'NASA, iNaturalist, museums …, and Pexels and Pixabay when the user added their free keys; never non-commercial or no-derivatives). Each result has an image_ref, licence, creator, source page and credit. '
       + 'Pick one that truly shows the article\'s subject, look at it with fetch_image, then call upload_image with its image_ref and good alt text. '
       + 'Use short, concrete search words (e.g. "octopus reef", not a sentence); try 2 or 3 searches if needed.',
     inputSchema: {
       query: z.string().min(2).max(200).describe('What the image should show'),
+      source: z.enum(['openverse', 'wikimedia', ...Object.keys(SOURCES)]).optional().describe('Leave out to search the sources together. nasa: space, Earth and rockets; nature: animals and plants (use the species name); art: old paintings and objects; pexels and pixabay: stock photos of everyday subjects'),
       page: z.number().int().min(1).max(10).optional(),
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, async (a) => {
     try {
-      const images = await searchImages(a.query, { fetchImpl: imagesFetch, page: a.page });
+      const images = await searchImages(a.query, { fetchImpl: imagesFetch, page: a.page, source: a.source });
+      const missing = Object.values(SOURCES).filter((s) => s.key && !process.env[s.key]).map((s) => s.name);
       return ok({
         images,
         next_step: images.length
           ? 'Choose the image that best shows the subject (check the title and source page), look at it with fetch_image, then call upload_image with its image_ref (or edit it first with edit_image). The credit is added to the post automatically.'
-          : 'No usable image found: try other, simpler search words.',
+          : 'No usable image found: try other, simpler search words, or another source.',
+        ...(missing.length ? { more_photos: `${missing.join(' and ')} can be added with a free key. Only if the user wants more photos: ${remote ? 'the owner of this server can add it' : `show them this command for a terminal (never ask for a key in the chat): ${photosCommand(isPlugin())}`}` } : {}),
       });
     } catch (err) {
+      if (err.code === 'image_key_missing') return fail(`${err.message}. Use another source.${remote ? '' : ` If the user wants it, they can run this in a terminal: ${photosCommand(isPlugin())}`}`);
       return fail(`The image search could not be reached (${err.message}). Try again in a minute, or ask the user for an image of their own`
         + (remote ? '.' : ' (a local file: upload_image with file_path and credit).'));
     }
@@ -337,7 +343,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       ? 'Upload an image chosen with find_images (pass its image_ref), for the top of the post or inside the article. '
       : 'Upload an image for the top of the post or inside the article: an image chosen with find_images (pass image_ref), a file from fetch_image or edit_image (file_path), or a local file the user gave you or '
         + 'that you generated (file_path plus credit, e.g. "Photo by the author" or "AI-generated image"). ')
-      + 'Images from anywhere else on the web are not allowed (copyright). JPG, PNG or WEBP, max 5 MB. Returns the image id and the html for using it inside the article; '
+      + 'A free image from another website needs use_web_image first; other web images are not allowed (copyright). JPG, PNG or WEBP, max 5 MB. Returns the image id and the html for using it inside the article; '
       + ' the credit is added to the post automatically. If the site can\'t be reached, the image '
       + 'is kept on this computer under a temporary id (offline: true): use it the same way, and create_post uploads it later or '
       + 'puts it in the CSV.',
@@ -368,6 +374,12 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         rememberCredit(data.id, img.credit, { ...info, urls: urlsOf(data) });
         return ok(uploaded(data, a, img.credit));
       } catch (err) {
+        // The site couldn't download it (a busy or strict image host): send the copy that fetch_image saved.
+        if (img.file && err instanceof ApiError && err.status === 422) {
+          const data = await client.upload(img.file, a.alt);
+          rememberCredit(data.id, img.credit, { ...info, urls: urlsOf(data) });
+          return ok(uploaded(data, a, img.credit));
+        }
         if (!(err instanceof ApiError && isDeliveryFailure(err))) throw err;
         return ok(keptResult(keepImage({ url: img.url, alt: a.alt, credit: img.credit, info }), a, img.credit, img.url, err));
       }

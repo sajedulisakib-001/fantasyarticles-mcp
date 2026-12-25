@@ -194,7 +194,7 @@ export async function checkSite(site, token) {
 }
 
 /** Asks in the terminal. With hidden, what the user types or pastes is not shown. */
-async function askUser(question, hidden = false) {
+export async function askUser(question, hidden = false) {
   const out = new Writable({ write(chunk, enc, cb) { if (!hidden) process.stdout.write(chunk, enc); cb(); } });
   const rl = createInterface({ input: process.stdin, output: out, terminal: true });
   rl.on('SIGINT', () => { process.stdout.write('\n'); process.exit(130); });

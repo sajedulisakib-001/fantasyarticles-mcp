@@ -139,3 +139,52 @@ test('a_post_that_lost_its_images_is_reported', async () => {
   assert.match(lost.IMAGE_PROBLEM, new RegExp(`featured image ${top.id} is not shown.*1 image\\(s\\) inside.*update_post`));
   assert.equal(lost.images_in_post, undefined);
 });
+
+test('apps_that_send_empty_options_can_edit_an_image', async () => {
+  const { createMcpServer } = await import('../../src/mcpServer.mjs');
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: 't', version: '0' });
+  await createMcpServer({ siteUrl: 'http://127.0.0.1:9', token: 'test-token-0123456789', manualDir: folder }).connect(a);
+  await client.connect(b);
+  const file = join(folder, 'own.jpg');
+  writeFileSync(file, photo);
+  // What Copilot in VS Code sent: every option, with an empty title.
+  const args = { article_id: ID, file_path: file, folder, ratio: '16:9', width: 1200, brightness: 1, contrast: 1, saturation: 1, sharpen: true, title: '', title_position: 'bottom' };
+  const r = await call(client, 'edit_image', args);
+  assert.equal(r.error, false, JSON.stringify(r));
+  assert.ok(existsSync(r.d.file_path));
+  assert.equal((await call(client, 'edit_image', { ...args, format: null, ratio: '' })).error, false);
+  for (const wrong of [{ title: 'x' }, { ratio: '5:1' }, { article_id: null }]) {
+    assert.equal((await call(client, 'edit_image', { ...args, ...wrong })).error, true, JSON.stringify(wrong));
+  }
+  await client.close();
+});
+
+test('a_picture_the_site_cannot_download_is_sent_from_this_computer', async () => {
+  const kinds = [];
+  const picky = http.createServer((req, res) => {
+    req.on('data', () => {}).on('end', () => {
+      const file = /multipart/.test(req.headers['content-type']);
+      kinds.push(file ? 'file' : 'url');
+      res.statusCode = file ? 201 : 422;
+      res.end(JSON.stringify(file ? { ok: true, data: { id: 9100, url: 'https://site.example/9100.jpg' } } : { ok: false, error: { code: 'validation_failed', message: 'The image could not be downloaded.' } }));
+    });
+  });
+  await new Promise((r) => picky.listen(0, '127.0.0.1', r));
+  const c = await connect(`http://127.0.0.1:${picky.address().port}`);
+  try {
+    const [first, second] = await refs(c);
+    const up = (image_ref) => call(c, 'upload_image', { image_ref, alt: 'A reef with fish' });
+    assert.equal((await up(first)).error, true, 'nothing saved here: the answer of the site is shown');
+    await call(c, 'fetch_image', { article_id: ID, image_ref: second, folder });
+    kinds.length = 0;
+    const r = await up(second);
+    assert.equal(r.error, false, r.t);
+    assert.deepEqual(kinds, ['url', 'file']);
+    assert.match(imageInfo(9100) && r.t, /CC BY-SA/);
+  } finally {
+    await c.close();
+    picky.closeAllConnections();
+    await new Promise((r) => picky.close(r));
+  }
+});

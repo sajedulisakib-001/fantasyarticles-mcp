@@ -53,8 +53,9 @@ test('search_keeps_only_commercial_reuse_licences', async () => {
   assert.equal(a.source_page, 'https://flickr.example/a');
   assert.match(a.credit, /Octopus vulgaris.*Ann Diver.*CC BY-SA 2\.0/);
   assert.match(a.image_ref, /^img_[A-Za-z0-9_-]{16,}$/);
-  assert.match(openverseCalls.at(-1), /api\.openverse\.org\/v1\/images\/\?.*q=octopus/);
-  assert.match(openverseCalls.at(-1), /license=cc0%2Cpdm%2Cby%2Cby-sa|license=cc0,pdm,by,by-sa/);
+  const openverseCall = openverseCalls.findLast((u) => u.includes('api.openverse.org'));
+  assert.match(openverseCall, /api\.openverse\.org\/v1\/images\/\?.*q=octopus/);
+  assert.match(openverseCall, /license=cc0%2Cpdm%2Cby%2Cby-sa|license=cc0,pdm,by,by-sa/);
 });
 
 // ---- tools ----
