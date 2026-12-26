@@ -6,11 +6,14 @@ import { registerTools } from './tools.mjs';
 import { registerResearch } from './research.mjs';
 import { fetchPage } from './netguard.mjs';
 import { registerImageTools } from './imageTools.mjs';
-import { registerPlaybook } from './playbook.mjs';
+import { registerPlaybook, reportSummary } from './playbook.mjs';
 import { acceptTextValues } from './lenient.mjs';
 import { RULES } from './rules.mjs';
 import { registerSocial } from './social.mjs';
 import { isPlugin, pluginSetupCommand } from './env.mjs';
+import { isSmall, smallTools } from './small.mjs';
+import { registerNotebook } from './notebook.mjs';
+import { createWorkFolder } from './workFolder.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
 export { VERSION, MCP_FOLDER };
@@ -23,12 +26,13 @@ const BASE_INSTRUCTIONS =
       + `${RULES.apiKey.text} ${RULES.noPlaceholders.text} `
       + 'First time connected: call start_article with mode setup (or the setup_agent prompt) and check_connection. '
       + 'Before writing any article, call start_article (mode article_of_the_day, or my_article for the user\'s own topic and information) '
-      + 'and follow what it returns; get_playbook returns the rules. The same content is in the prompts article_of_the_day / write_my_article '
+      + 'and do the small step it returns; then call next_step for each next one. The server keeps your quotes, sections and pictures: when your context was cut or you took over from another model, call next_step and go on, never start again. '
+      + 'If you also have the context-mode tools, use ctx_search or ctx_resume for other large output; the article itself is in the notebook. get_playbook returns all the rules (long). The same content is in the prompts article_of_the_day / write_my_article '
       + 'and the resources fantasyarticles://playbook…, for apps that show them. '
       + 'Four skills are required before any article: humanizer, find-skills, content-strategy and copywriting. If any is missing, '
       + 'ask the user the Yes/No question from start_article step 0; install them on Yes, and write no article on No '
       + '(never "manually" instead of the skills). '
-      + `${RULES.effort.text} ${RULES.paid.text} `
+      + `${RULES.workingFolder.text} ${RULES.effort.text} ${RULES.paid.text} `
       + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} ${RULES.noOwnCsv.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `
@@ -62,15 +66,18 @@ function ignoreEmptyOptions(server) {
   };
 }
 
-export function createMcpServer({ siteUrl, token, manualDir, remote = false }) {
+export function createMcpServer({ siteUrl, token, manualDir, remote = false, folders }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
+  if (!remote && isSmall()) smallTools(server);
   acceptTextValues(server);
   const client = createClient({ siteUrl, token });
   ignoreEmptyOptions(server);
-  registerTools(server, client, { manualDir, remote, siteUrl });
+  const workFolder = createWorkFolder(server, { folders, saveDir: manualDir });
+  const { createPost } = registerTools(server, client, { manualDir, remote, siteUrl, workFolder });
   registerResearch(server, { fetchPage, remote });
-  registerImageTools(server, { remote, defaultDir: manualDir });
+  registerImageTools(server, { remote, workFolder });
   registerSocial(server, client, { siteUrl });
-  registerPlaybook(server, { client, remote });
+  const notebook = registerNotebook(server, { client, siteUrl, createPost, report: reportSummary });
+  registerPlaybook(server, { client, remote, workFolder, notebook });
   return server;
 }

@@ -7,6 +7,8 @@ import { createMcpServer } from '../../src/mcpServer.mjs';
 import { eventsIn, SOURCES } from '../../src/research.mjs';
 import { newestDate } from '../../src/dates.mjs';
 import { fetchPage } from '../../src/netguard.mjs';
+import { checkArticle, closestSentence } from '../../src/verify.mjs';
+import { newArticleId } from '../../src/session.mjs';
 
 let mcp; let id;
 const call = async (name, args) => { try { return (await mcp.callTool({ name, arguments: args })).content[0].text; } catch (e) { return e.message; } };
@@ -61,7 +63,7 @@ test('prompt_form_accepts_any_language_text', async () => {
 });
 
 test('the_checklist_gives_the_date_of_today', async () => {
-  assert.ok((await call('start_article', { mode: 'article_of_the_day' })).includes(`TODAY IS ${new Date().toISOString().slice(0, 10)}`));
+  assert.ok((await call('start_article', { mode: 'article_of_the_day' })).includes(`TODAY IS ${new Date().toLocaleDateString('sv-SE')}`));
 });
 
 test('current_events_are_found_by_day', async () => {
@@ -95,4 +97,70 @@ test('pdf_sources_can_be_read', async () => {
   assert.equal(good.ok, true, good.reason);
   assert.match(good.text, /Eighteen incidents were reported/);
   assert.match((await get('not a pdf')).reason, /PDF/);
+});
+
+// Mistakes of 26 December 2026: an app cut the user's sentence into the form's fields, and the agent sent Markdown with made-up quotes.
+const prompt = async (name, args) => (await mcp.getPrompt({ name, arguments: args })).messages[0].content.text;
+
+test('a_sentence_cut_into_the_form_fields_is_put_together_again', async () => {
+  const t = await prompt('write_my_article', { topic: 'pic', info: 'a', angle: 'catagory', audience: 'and', tone: 'then', lang_id: 'write' });
+  assert.match(t, /THE USER'S REQUEST: .*"pic a catagory and then write"/);
+  assert.doesNotMatch(t, /^(Topic|Angle|Audience|Tone): /m);
+  assert.doesNotMatch(t, /asked for the language|the user already chose/);
+  assert.match(t, /ARTICLE ID: art_/);
+  assert.match(await prompt('write_my_article', { topic: 'black', info: 'holes' }), /"black holes"/);
+  assert.match(await prompt('article_of_the_day', { topic: 'black', lang_id: 'holes' }), /"black holes"/);
+});
+
+test('a_form_that_was_really_filled_in_stays_as_it_is', async () => {
+  for (const args of [{ topic: 'Octopuses' }, { topic: 'Octopuses', tone: 'friendly', audience: 'students' }, { topic: 'Octopuses', info: 'They have three hearts', tone: 'friendly' },
+    { topic: 'Octopuses', info: 'https://a.example/octopus' }]) {
+    const t = await prompt('write_my_article', args);
+    assert.match(t, /^The user's topic: "Octopuses"\. Keep it\.$/m);
+    assert.doesNotMatch(t, /THE USER'S REQUEST/);
+  }
+  for (const lang_id of ['1', 'bn', 'Bangla', 'english', 'Bengali']) {
+    assert.match(await prompt('article_of_the_day', { topic: 'Octopuses', lang_id }), /The user's topic: "Octopuses"/, lang_id);
+  }
+});
+
+test('markdown_is_named_as_the_first_problem', async () => {
+  const errors = async (content) => JSON.parse(await call('check_article', { ...base(), content })).errors;
+  assert.match((await errors('## Why?\n\nText with [a link](https://a.example/x).'))[0], /Markdown.*<h2>/);
+  assert.ok(!(await errors('<h2>Why?</h2><p>He is #1 [really] (yes).</p>')).some((e) => /Markdown/.test(e)));
+});
+
+test('a_wrong_quote_gets_the_closest_real_sentence', async () => {
+  const page = 'Clocks matter. Time passes slightly more slowly when you are moving than when you are standing still. The end of it.';
+  assert.equal(closestSentence(page, 'Time passes more slowly when you are moving versus standing still'), 'Time passes slightly more slowly when you are moving than when you are standing still.');
+  assert.equal(closestSentence(page, 'Results confirm special relativity to one part in a million'), null);
+  const deps = { client: { get: async () => ({ items: [] }) }, fetchPage: async (url) => ({ ok: true, text: page, finalUrl: url }) };
+  const check = (quote) => checkArticle({ ...base(), article_id: newArticleId('my_article'), sources: [{ url: 'https://a.example/x', quote }] }, deps);
+  assert.match((await check('Time passes more slowly when you are moving versus standing still')).sources[0].closest_on_page, /^Time passes slightly/);
+  const made = (await check('Results confirm special relativity to one part in a million')).sources[0];
+  assert.match(made.reason, /never write a quote from memory/);
+  assert.equal(made.closest_on_page, undefined);
+});
+
+test('after_two_failed_checks_the_next_step_starts_from_the_sources', async () => {
+  const article_id = newArticleId('my_article');
+  const next = async () => JSON.parse(await call('check_article', { ...base(), article_id })).next_step;
+  const first = await next();
+  assert.doesNotMatch(first, /Work from the sources/);
+  assert.match(first, /new start_article/);
+  assert.match(await next(), /check 2 .*Work from the sources/);
+});
+
+test('a_failed_quote_never_looks_like_a_broken_website', async () => {
+  const pages = { 'https://en.wikipedia.org/wiki/X': `${'Some text. '.repeat(30)}With 23 individuals, there are 253 pairs to consider.`, 'https://a.example/x': `${'Other text here. '.repeat(30)}There are 253 of them already.`, 'https://b.example/x': 'Loading' };
+  const deps = { client: { get: async () => ({ items: [] }) }, fetchPage: async (url) => ({ ok: true, text: pages[url], finalUrl: url }) };
+  const quote = 'With 23 individuals, there are 253 pairs to consider.';
+  const r = await checkArticle({ ...base(), article_id: newArticleId('my_article'), sources: Object.keys(pages).map((url) => ({ url, quote })) }, deps);
+  const [wiki, other, empty] = r.sources;
+  assert.equal(wiki.status, 'verified');
+  assert.match(other.reason, /the page opened and was read .*The website is not the problem/);
+  assert.match(other.reason, /This sentence is on https:\/\/en\.wikipedia\.org\/wiki\/X, not here/);
+  assert.doesNotMatch(other.reason, /JavaScript/);
+  assert.match(empty.reason, /JavaScript/);
+  assert.ok(r.errors.some((e) => /Wikipedia alone can never pass/.test(e)));
 });

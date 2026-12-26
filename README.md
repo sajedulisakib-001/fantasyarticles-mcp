@@ -372,6 +372,40 @@ skill without your yes.
 New keys get "Read the content report" automatically. For keys made before, tick it in **Admin → My AI keys
 → Edit**. `check_connection` tells the AI what's missing.
 
+## Privacy: only the working folder
+
+- **The MCP's own tools** open and save files only in the working folder that your AI app names. Pictures, reports and CSV paths anywhere else are refused, also through links and `..`. A whole home folder never counts as a working folder. Without a working folder they use only `Downloads/fantasyarticles-images`. (A new CSV without a path of its own is still saved in `Downloads`; nothing there is read.)
+- **Your own photo or a downloaded report:** put it in the working folder first.
+- **The agent's other tools** (reading files, terminal commands) belong to your AI app, and no MCP can block them. Every agent gets the rule to stay in the working folder, but only the app can enforce it.
+- **Claude Code** can. Run this once in a terminal, in the MCP folder, with the folder you write articles in, then restart Claude Code:
+
+```sh
+npm run protect -- "/path/to/your/folder"
+```
+
+It refuses reads outside that folder and runs terminal commands in a sandbox (macOS, Linux and WSL2; on Windows itself only the file tools are covered). Some commands, such as `npx`, may then ask you or fail.
+- **Other apps:** keep approval on for terminal commands and for files outside the folder, and open only the article folder, never your home folder.
+
+## Models with a small memory (free models, FreeLLMAPI)
+
+The server remembers the article, not the model:
+
+- **`next_step`** gives one small step at a time (about 1,000 tokens at most) and says what is still missing.
+- **`read_source`** shows numbered sentences. The agent keeps a sentence by its number (`save_notes`), and the server stores the exact words, so quotes can't be invented or mixed up.
+- **`save_section`** takes one section at a time, in HTML or Markdown, and checks it at once. `[source 2]`, `[image 80]` and `[post 31]` become links and pictures.
+- **`save_article`** puts everything together, runs the same full check as before and saves the draft.
+- The notebook is a private file in `~/.fantasyarticles/articles` for a week. After a restart, a cut context or a switch to another model, the agent calls `next_step` and goes on.
+
+With small models also turn on small-context mode, in a terminal in the MCP folder, then restart your AI app. It halves the tool list that the app sends with every message; the checks stay the same:
+
+```sh
+npm run small -- on
+```
+
+Using FreeLLMAPI? Set `FREELLMAPI_CONTEXT_HANDOFF=on_model_switch` in its settings, choose models that support tools, and leave out models under about 32,000 tokens: your AI app's own instructions can already fill those. The context-mode plugin is a good extra for other large output, but the article doesn't depend on it.
+
+A model with a very large context can still get the whole playbook at once: `start_article` with `full: true`.
+
 ## When the AI can't post
 
 If `create_post` can't get the article onto the site (the site is down, a firewall or bot check

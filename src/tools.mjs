@@ -4,13 +4,15 @@ import { photosCommand } from './photoKeys.mjs';
 import { isPlugin } from './env.mjs';
 import { z } from 'zod';
 import { open, readFile, stat } from 'node:fs/promises';
-import { extname, isAbsolute, resolve, join } from 'node:path';
+import { extname, join } from 'node:path';
 import { homedir } from 'node:os';
+import { createWorkFolder } from './workFolder.mjs';
+import { getArticle, keep } from './session.mjs';
 import { ApiError } from './client.mjs';
 import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage, postCsvText } from './manual.mjs';
 import { articleHtml } from './html.mjs';
 import { connectionHelp } from './help.mjs';
-import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, keptImage, imageByUrl, figureHtml, fileOrigin } from './images.mjs';
+import { searchImages, lookupImageRef, rememberCredit, ownCredit, keepImage, keptImage, imageByUrl, figureHtml, fileOrigin, imageInfo } from './images.mjs';
 import { previewOf } from './imageEdit.mjs';
 import { machineInfo } from './machine.mjs';
 import { checkArticle, peekVerification, consumeVerification, ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
@@ -103,7 +105,7 @@ async function checkLocalImage(filePath) {
  *   remote: the app connects over the network (HTTP mode): no tool reads or writes files on this computer;
  *   CSVs are returned as text instead.
  */
-export function registerTools(server, client, { manualDir = join(homedir(), 'Downloads'), remote = false, imagesFetch = fetch, fetchPage = guardedFetchPage, siteUrl } = {}) {
+export function registerTools(server, client, { manualDir = join(homedir(), 'Downloads'), remote = false, workFolder = createWorkFolder(server, { saveDir: manualDir }), imagesFetch = fetch, fetchPage = guardedFetchPage, siteUrl } = {}) {
   const postKeys = Object.keys(postFields);
 
   /** The body to save: cleaned content plus the image credit (caption and a line under the article). */
@@ -118,12 +120,25 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   };
 
   /** The upload result, with the HTML for using the image inside the article. */
-  const uploaded = (data, a, credit) => ({ ...data, credit: credit.text,
-    ...(data.url_big ? { html: figureHtml(data.url_big, a.alt, a.caption, credit) } : {}),
-    next_step: 'Featured image: pass this id as image_id. Inside the article: paste html exactly. Tell check_article what each image shows (images_checked).' });
+  /** Puts an uploaded image into the article's notebook, so that a section can show it with [image id]. */
+  const intoNotebook = (data, a, credit, html) => {
+    const article = a.article_id ? getArticle(a.article_id) : null;
+    if (!article) return false;
+    article.images = [...article.images.filter((i) => i.id !== String(data.id)), { id: String(data.id), alt: a.alt, caption: a.caption, html, credit, info: imageInfo(data.id) }];
+    keep(a.article_id);
+    return true;
+  };
+  const uploaded = (data, a, credit) => {
+    const html = data.url_big ? figureHtml(data.url_big, a.alt, a.caption, credit) : undefined;
+    if (intoNotebook(data, a, credit, html)) {
+      return { id: data.id, credit: credit.text, next_step: `Kept in the notebook. The first image is the featured one (or set image_id with save_notes); show the others inside a section by writing [image ${data.id}] on its own line. Call next_step to go on.` };
+    }
+    return { ...data, credit: credit.text, ...(html ? { html } : {}),
+      next_step: 'Featured image: pass this id as image_id. Inside the article: paste html exactly. Tell check_article what each image shows (images_checked).' };
+  };
 
   const keptResult = (id, a, credit, url, err) => ({
-    id, offline: true, credit: credit.text,
+    ...(intoNotebook({ id }, a, credit, url ? figureHtml(url, a.alt, a.caption, credit) : undefined) ? { kept: 'in the notebook' } : {}), id, offline: true, credit: credit.text,
     ...(url ? { html: figureHtml(url, a.alt, a.caption, credit) }
       : { inside_the_article: 'Not possible for a local or edited file while the site is offline: use it as the featured image, or upload the original by image_ref.' }),
     note: `The site did not take the image (${err.code}), so it is kept on this computer under this temporary id. `
@@ -229,7 +244,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, safe(async (a) => ok(await checkArticle(a, { client, siteUrl, fetchPage }))));
 
-  server.registerTool('create_post', {
+  const createPostConfig = {
     title: 'Create post',
     description: 'Save a checked article as a DRAFT for the site owner to review and publish. Requires the verification_id from '
       + 'check_article for exactly this content (start_article explains the whole process). The image credit is added automatically. '
@@ -244,7 +259,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       verification_id: z.string().max(100).describe('From check_article'),
     },
     annotations: write,
-  }, safe(
+  };
+  const createPost = safe(
     async (a) => {
       const art = withArticle(a);
       const v = peekVerification(a.verification_id, art.content, a.image_id);
@@ -274,7 +290,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       const file = await saveManualCsv(post, manualDir).catch(() => null);
       return fail(notPostedMessage(err, file, post));
     },
-  ));
+  );
+  server.registerTool('create_post', createPostConfig, createPost);
 
   server.registerTool('update_post', {
     title: 'Update post',
@@ -327,7 +344,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         images,
         next_step: images.length
           ? 'Choose the image that best shows the subject (check the title and source page), look at it with fetch_image, then call upload_image with its image_ref (or edit it first with edit_image). The credit is added to the post automatically.'
-          : 'No usable image found: try other, simpler search words, or another source.',
+          : a.source ? `${a.source} alone has no usable image for this. Search again without source, so that all the free sources are searched, with 1 to 3 words for a thing a camera can see ("atomic clock", not "relativity").`
+            : 'No usable image found: search again with 1 to 3 words for a thing a camera can see ("atomic clock", not "relativity").',
         ...(missing.length ? { more_photos: `${missing.join(' and ')} can be added with a free key. Only if the user wants more photos: ${remote ? 'the owner of this server can add it' : `show them this command for a terminal (never ask for a key in the chat): ${photosCommand(isPlugin())}`}` } : {}),
       });
     } catch (err) {
@@ -350,11 +368,12 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     inputSchema: {
       image_ref: z.string().max(100).optional().describe('image_ref from find_images'),
       ...(remote ? {} : {
-        file_path: z.string().optional().describe('Absolute path of a local image file (the user\'s own or generated)'),
+        file_path: z.string().optional().describe('Path of an image file in your working folder (the user\'s own or generated); files elsewhere are refused'),
         credit: z.string().min(3).max(200).optional().describe('Who made the user\'s own or a generated image, e.g. "Photo by the author" or "AI-generated image". Not needed for files from fetch_image or edit_image'),
         derived_from: z.string().max(100).optional().describe('image_ref of the licensed original, when you edited it in another tool (Canva, GIMP …): keeps its credit and licence'),
         generated: z.boolean().optional().describe('true when an AI made this image'),
       }),
+      article_id: z.string().max(100).optional().describe('The ARTICLE ID: the image is then kept in the article\'s notebook'),
       alt: z.string().min(5).max(255).describe('Alt text: what the image shows, for readers who can\'t see it'),
       caption: z.string().max(250).optional().describe('For an image inside the article: one sentence on what it shows and why it matters'),
     },
@@ -384,7 +403,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         return ok(keptResult(keepImage({ url: img.url, alt: a.alt, credit: img.credit, info }), a, img.credit, img.url, err));
       }
     }
-    const path = isAbsolute(a.file_path) ? a.file_path : resolve(a.file_path);
+    let path;
+    try { path = await workFolder.allow(a.file_path); } catch (err) { return fail(err.message); }
     await checkLocalImage(path);
     const bytes = await readFile(path);
     const origin = fileOrigin(bytes);
@@ -464,7 +484,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         + 'Writes a new .csv file (never overwrites). Default location: ~/Downloads/fantasyarticles-export-<time>.csv.',
     inputSchema: {
       post_ids: z.array(id).min(1).max(100),
-      ...(remote ? {} : { output_path: z.string().optional().describe('Absolute path ending in .csv') }),
+      ...(remote ? {} : { output_path: z.string().optional().describe('Path in your working folder, ending in .csv') }),
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
   }, safe(async (a) => {
@@ -479,8 +499,9 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     }
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const out = a.output_path
-      ? (isAbsolute(a.output_path) ? a.output_path : resolve(a.output_path))
-      : join(homedir(), 'Downloads', `fantasyarticles-export-${stamp}.csv`);
+      ? await workFolder.allow(a.output_path).catch((err) => err)
+      : join(manualDir, `fantasyarticles-export-${stamp}.csv`);
+    if (out instanceof Error) return fail(out.message);
     if (extname(out).toLowerCase() !== '.csv') return fail('validation_failed: output_path must end in .csv');
 
     const data = await client.post('/posts/export', { post_ids: a.post_ids });
@@ -508,14 +529,18 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     description: 'The shared report every writer uses: which published posts readers like most, trending posts, strong and '
       + 'weak categories and tags, title words and formats that do best, content gaps, posts worth refreshing, plain-English '
       + 'recommendations and the owner\'s editor notes. A light hint for ties, repeats, titles and formats, not the source of the topic (playbook step 2; see start_article or get_playbook).'
-      + (remote ? '' : ' If the site cannot be reached, pass file_path: the JSON the user downloads from Admin → AI insights → Download for your AI.'),
+      + (remote ? '' : ' If the site cannot be reached, pass file_path: the JSON the user downloads from Admin → AI insights → Download for your AI and puts in your working folder.'),
     inputSchema: {
       lang_id: id.optional().describe('Language id; defaults to the site language'),
-      ...(remote ? {} : { file_path: z.string().optional().describe('Absolute path of a downloaded content-insights .json file (no site call)') }),
+      ...(remote ? {} : { file_path: z.string().optional().describe('Path of a downloaded content-insights .json file that the user put in your working folder (no site call)') }),
     },
     annotations: readOnly,
   }, safe(async (a) => {
-    if (!remote && a.file_path) return readReportFile(a.file_path);
+    if (!remote && a.file_path) {
+      let path;
+      try { path = await workFolder.allow(a.file_path); } catch (err) { return fail(err.message); }
+      return readReportFile(path);
+    }
     return ok(await client.get('/insights', pick(a, ['lang_id'])));
   }, (err) => fail(remote ? [
     `The report could not be loaded from the site (${err.code}: ${err.message}).`,
@@ -606,6 +631,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       });
     }
   });
+  return { createPost };
 }
 
 /** Permissions the article-of-the-day workflow uses. */
@@ -613,8 +639,7 @@ const ARTICLE_PERMISSIONS = ['read_content', 'create_posts', 'upload_images', 'r
 
 const MAX_REPORT_BYTES = 5 * 1024 * 1024;
 
-async function readReportFile(filePath) {
-  const path = isAbsolute(filePath) ? filePath : resolve(filePath);
+async function readReportFile(path) {
   if (extname(path).toLowerCase() !== '.json') return fail('validation_failed: file_path must be a .json file.');
   const info = await stat(path).catch(() => null);
   if (!info || !info.isFile()) return fail(`validation_failed: File not found: ${path}`);

@@ -10,6 +10,9 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { resolveSiteUrl, dropPlaceholders } from './config.mjs';
 import { loadLocalEnv, loadUserEnv, isPlugin, pluginSetupCommand } from './env.mjs';
 import { createMcpServer } from './mcpServer.mjs';
+import { keepNotebooksIn } from './session.mjs';
+import { USER_ENV_FILE } from './env.mjs';
+import { dirname, join } from 'node:path';
 
 // mcp/.env is read here, so an agent's config only needs "node /path/to/src/server.mjs".
 // Variables the agent's config sets win. MCP_ENV_FILE points to another file (tests use it).
@@ -55,5 +58,6 @@ if (process.argv.includes('--http')) {
   const token = (process.env.AI_API_TOKEN || '').trim();
   if (!token && made.includes('AI_API_TOKEN')) fail(`AI_API_TOKEN is a placeholder, not a real key. ${FIX}`);
   if (!token) fail('set AI_API_TOKEN in mcp/.env (see .env.example) or in the MCP settings of your AI app.');
+  try { keepNotebooksIn(process.env.MCP_NOTEBOOK_DIR || join(dirname(USER_ENV_FILE), 'articles')); } catch { /* memory only */ }
   await createMcpServer({ siteUrl, token, manualDir }).connect(new StdioServerTransport());
 }

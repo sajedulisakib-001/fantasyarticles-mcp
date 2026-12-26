@@ -13,6 +13,7 @@ import { registerTools } from '../../src/tools.mjs';
 import { registerPlaybook, PLAYBOOK_DIR } from '../../src/playbook.mjs';
 import { REQUIRED_SKILLS, REQUIRED_SKILLS_QUESTION } from '../../src/skills.mjs';
 import { INSTRUCTIONS } from '../../src/mcpServer.mjs';
+import { createWorkFolder } from '../../src/workFolder.mjs';
 
 const TOKEN = 'test-token-0123456789abcdef0123456789';
 const REPORT = {
@@ -32,7 +33,7 @@ let offline;
 
 async function connect(siteUrl) {
   const server = new McpServer({ name: 'test', version: '0.0.0' });
-  registerTools(server, createClient({ siteUrl, token: TOKEN }), { manualDir: dir });
+  registerTools(server, createClient({ siteUrl, token: TOKEN }), { manualDir: dir, workFolder: createWorkFolder(null, { folders: [dir] }) });
   registerPlaybook(server);
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await server.connect(serverT);
