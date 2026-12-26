@@ -1,5 +1,6 @@
 // An article that an agent wrote into a file is taken apart into the notebook: title, sections, and the pages it links to. The
 // server opens these pages itself, keeps the sentences that prove the text, and says which links are no good.
+import { isClean } from './sentences.mjs';
 import { extname } from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
 import { articleHtml } from './html.mjs';
@@ -71,7 +72,7 @@ export async function readLinks(sections, { fetchPage, trust, ownSite, deadline 
     if (isOwn(url)) return a;
     const page = pages.get(url);
     const said = pageText(block.replace(linkIn, ' '));
-    const lines = page ? proofLines(said, [page], { max: 2 }).filter((l) => l.points > 0.55 && l.text.length >= 20) : [];
+    const lines = page ? proofLines(said, [page], { max: 6 }).filter((l) => l.points > 0.55 && l.text.length >= 20 && isClean(l.text)).slice(0, 2) : [];
     if (page && !lines.length && !bad.some((b) => b.url === url)) bad.push({ url, why: 'the page opened, but no sentence on it says this' });
     for (const l of lines) if (!facts.some((f) => f.url === url && f.quote === l.text)) facts.push({ url, quote: l.text, trust: page.trust, at });
     return lines.length ? ` ⟦${url}⟧` : /^\s*(?:https?:|www\.)/.test(label) ? '' : '';

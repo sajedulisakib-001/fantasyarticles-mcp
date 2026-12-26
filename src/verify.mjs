@@ -207,9 +207,8 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   // Research receipts: the agent looked things up and really opened what it cites.
   const receipts = article ? receiptsOf(article) : { lookups: 0, kinds: [], queries: 0, pages_opened: 0 };
   if (article) {
-    if (receipts.lookups < targets.lookups || receipts.kinds.length < targets.kinds || receipts.queries < 2) {
-      errors.push(`Not enough research: ${receipts.lookups} lookups of ${receipts.kinds.length} kind(s) (${receipts.kinds.join(', ') || 'none'}); this article needs at least `
-        + `${targets.lookups} lookups of ${targets.kinds} kinds with different questions. Use find_trends, research and market_data with this article_id, and use what you find.`);
+    if (receipts.lookups < targets.lookups) {
+      errors.push(`Not enough research: ${receipts.lookups} website(s) or searches counted; at least ${targets.lookups} are needed. Find more pages with your own web search and open each with read_source.`);
     }
     const unread = verified.filter((s) => !wasOpened(article, s.url) && !wasOpened(article, s.final_url));
     if (unread.length) errors.push(`Open these sources with read_source and read them before you cite them: ${unread.map((s) => s.url).join(', ')}`);

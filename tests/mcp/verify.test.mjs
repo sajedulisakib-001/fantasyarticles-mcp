@@ -336,12 +336,12 @@ const fresh = (opts) => newArticleId('article_of_the_day', opts);
 test('research_receipts_are_required', async () => {
   const lazy = await check({ article_id: fresh() });
   assert.equal(lazy.passed, false);
-  assert.ok(lazy.errors.some((e) => /Not enough research: 0 lookups/.test(e)), JSON.stringify(lazy.errors));
+  assert.ok(lazy.errors.some((e) => /Not enough research: 0 website/.test(e)), JSON.stringify(lazy.errors));
   assert.ok(lazy.errors.some((e) => /read_source/.test(e) && e.includes('https://uni.example/brains')));
   // The same question asked again and again counts once.
   const id = fresh();
   for (let i = 0; i < 20; i++) recordLookup(id, { kind: 'news', source: 'news', query: 'Octopus  ' });
-  assert.ok((await check({ article_id: id })).errors.some((e) => /1 lookups of 1 kind/.test(e)));
+  assert.ok((await check({ article_id: id })).errors.some((e) => /Not enough research: 1 website/.test(e)));
 });
 
 test('the_user_can_raise_the_effort_but_not_lower_it', async () => {

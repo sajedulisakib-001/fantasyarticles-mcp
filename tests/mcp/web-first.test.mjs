@@ -9,9 +9,9 @@ import { countriesIn } from '../../src/countries.mjs';
 import { fitsSearch, isTimely, isWorldwide, newsSearch } from '../../src/newsSearch.mjs';
 import { trustOf } from '../../src/trust.mjs';
 import { quietRegions, registerResearch } from '../../src/research.mjs';
-import { getArticle, newArticleId, receiptsOf } from '../../src/session.mjs';
+import { getArticle, newArticleId, receiptsOf, targetsFor } from '../../src/session.mjs';
 import { isClean } from '../../src/sentences.mjs';
-import { registerNotebook, stepOf } from '../../src/notebook.mjs';
+import { registerNotebook, stepOf, forgotten, toldTwice, unusedPages } from '../../src/notebook.mjs';
 
 const now = new Date();
 const daysAgo = (n) => new Date(now - n * 86400000).toUTCString();
@@ -120,4 +120,76 @@ test('a_country_with_a_report_is_written_about_or_left_out_with_a_reason', () =>
 test('menu_text_is_not_a_clean_sentence', () => {
   assert.equal(isClean('The bank closed its app on 21 December.'), true);
   for (const t of ['Story continues below. Go Ad Lite Home india PREMIUM Pune cyber fraud', 'cyber-attack warning Image source, Getty Images By A B Published 24 December 2026 Some Canadians left.', '2026 Email This Subscribe to Newsletter Article 0 Comments Redsys said so.']) assert.equal(isClean(t), false, t);
+});
+
+// 27 December 2026: 29 quotes from 8 trusted websites were not enough, because "one more kind of lookup" was missing, while the
+// next call the server gave could never bring one.
+test('enough_trusted_quotes_from_web_searches_alone_finish_the_research', () => {
+  const facts = Array.from({ length: 8 }, (_, i) => ({ n: i + 1, url: `https://paper${i}.example/a`, quote: 'The bank closed its app in Portugal.', trust: { level: 'trusted', why: 'x' } }));
+  const a = { start: {}, notes: { topic: 'How banks stop thieves', article_type: 'explainer', subject: 'technology' }, targets: targetsFor({ effort: 'maximum' }), facts, images: [], sections: {}, opened: new Set(), lookups: facts.map((f) => ({ kind: 'web', query: f.url })) };
+  assert.equal(stepOf(a).step, 3, stepOf(a).need.join('; '));
+  assert.doesNotMatch(stepOf({ ...a, facts: [] }).need.join(' '), /kind|lookup/);
+});
+
+test('news_search_forgives_long_searches', () => {
+  const item = { title: 'Portugal\'s largest bank shuts app after cyberattack' };
+  for (const q of ['bank cyber attack', 'global bank cyberattack incidents 2026', 'major bank cyber attacks December 2026 overview']) assert.equal(fitsSearch(item, q), true, q);
+  assert.equal(fitsSearch({ title: 'Football bank holiday' }, 'bank cyberattack'), false);
+  assert.equal(isTimely({ topic: 'Global Cyber Attacks on Banks', angle: 'attacks on banks worldwide in ' + now.getFullYear() }), true);
+  assert.equal(isTimely({ topic: 'The iPhone, 2007 to ' + now.getFullYear(), type: 'history' }), false);
+});
+
+// The bank article left out Portugal's largest bank with "Only a headline was seen; the full page was not read".
+test('an_unread_report_is_no_reason_to_leave_a_country_out', () => {
+  const url = 'https://news.example/portugal';
+  const a = { start: {}, notes: { topic: 'Cyber attacks on banks worldwide', article_type: 'news', subject: 'technology', left_out: [{ country: 'Portugal', why: 'Only a headline was seen; the full page was not read, so no claim is made.' }] }, targets: targetsFor({}), sweep: { countries: { Portugal: [{ title: "Portugal's largest bank shuts app", url }] } }, opened: new Set(), facts: [], images: [], sections: { 1: { html: '<p>Kenya</p>' } }, lookups: [] };
+  assert.deepEqual(forgotten(a), ['Portugal']);
+  assert.deepEqual(forgotten({ ...a, tried: ['news.example/portugal'] }), ['Portugal'], 'one refused page is not enough: search for the country first');
+  const searched = { countries: a.sweep.countries, queries: ['Portugal bank cyberattack'] };
+  assert.deepEqual(forgotten({ ...a, sweep: searched, tried: ['news.example/portugal'] }), []);
+  // The bank's home page had been opened, and The Independent's report about the attack had not.
+  const more = { ...searched, countries: { Portugal: [{ title: 'x', url: 'https://www.cgd.pt/' }, { title: 'y', url }] } };
+  const why = "The only page opened was the bank's public homepage, which does not describe any attack, so it cannot be used";
+  assert.deepEqual(forgotten({ ...a, sweep: more, tried: ['cgd.pt'], notes: { ...a.notes, left_out: [{ country: 'Portugal', why }] } }), ['Portugal']);
+  assert.deepEqual(forgotten({ ...a, notes: { ...a.notes, left_out: [{ country: 'Portugal', why: 'The report is about a football club, not a bank.' }] } }), []);
+});
+
+test('blood_banks_are_no_banks', () => {
+  assert.equal(fitsSearch({ title: 'French blood banks hacked in latest cyber-attack on Europe' }, 'banks cyber attack'), false);
+  assert.equal(fitsSearch({ title: 'French blood banks hacked in cyber-attack' }, 'blood banks cyber attack'), true);
+});
+
+// The second bank article had read about Portugal, France and Spain, promised Spain in its summary, and wrote about none of them.
+test('a_country_with_kept_proof_or_a_promise_in_the_summary_is_in_the_text', () => {
+  const fact = (n, quote) => ({ n, url: `https://news${n}.example/a`, quote, trust: { level: 'trusted', why: 'x' } });
+  const a = { start: {}, notes: { topic: 'Cyber attacks on banks worldwide', article_type: 'news', subject: 'technology', left_out: [{ country: 'Portugal', why: 'The page could not be opened.' }] }, targets: targetsFor({}), sweep: { countries: {}, queries: ['Portugal bank'] }, opened: new Set(), images: [], lookups: [], sections: { 1: { html: '<p>Kenya lost money.</p>' } },
+    facts: [fact(1, 'The largest bank of Portugal suspended its website after the attack.'), fact(2, 'Spain, Italy, France, Greece and Malta reported incidents.')] };
+  assert.deepEqual(forgotten(a), ['Portugal']);
+  assert.deepEqual(forgotten({ ...a, notes: { ...a.notes, left_out: [{ country: 'Portugal', why: 'The report is about a football club.' }] } }), []);
+  assert.deepEqual(forgotten({ ...a, sections: { 1: { html: '<p>Portugal closed its largest bank app.</p>' } } }), []);
+  assert.deepEqual(forgotten({ ...a, notes: { ...a.notes, left_out: [{ country: 'Portugal', why: 'The figures in this report could not be matched to the source text, so it is left out.' }] } }), ['Portugal']);
+  const cgd = { ...a, facts: [fact(1, 'CGD said on Monday that it had suspended its website and app.')], sweep: { countries: { Portugal: [{ title: 'x', url: 'https://news1.example/a' }] }, queries: ['Portugal bank'] } };
+  assert.deepEqual(forgotten({ ...cgd, opened: new Set(['news1.example/a']) }), ['Portugal'], 'the sentence names only the bank');
+});
+
+// Kenya's 6.48 million shillings were proven and vanished from the article: the sentence named no country.
+test('a_kept_report_is_used_or_removed_in_a_worldwide_article', () => {
+  const fact = (n, quote) => ({ n, url: `https://news${n}.example/a`, quote });
+  const a = { start: {}, notes: { topic: 'Cyber attacks on banks worldwide', article_type: 'news', subject: 'technology' }, targets: targetsFor({}), opened: new Set(), images: [], lookups: [],
+    facts: [fact(1, 'The bank closed its app on Monday.'), fact(2, 'A bank lost Kshs6.48 million within 17 minutes.'), fact(3, 'The bank closed its app on Monday.')], sections: { 1: { html: '<p>An app was closed. [source 1]</p>' } } };
+  assert.deepEqual(unusedPages(a).map((s) => s.url), ['https://news2.example/a']);
+  assert.deepEqual(unusedPages({ ...a, notes: { ...a.notes, topic: 'How a bank vault works', article_type: 'explainer' } }), []);
+});
+
+// "The report is about an electricity company" was true for one of four South Korean reports; three were about the banks.
+test('every_report_about_the_subject_is_opened_before_a_country_is_left_out', () => {
+  const l = [{ title: 'Data breach at South Korean electric company', url: 'https://a.example/1' }, { title: 'AI agents used in cyberattacks on South Korean banks', url: 'https://b.example/2' }];
+  const a = { start: {}, notes: { topic: 'Cyber attacks on banks worldwide', article_type: 'news', subject: 'technology', left_out: [{ country: 'South Korea', why: 'The report is about an electricity company, not a bank.' }] }, targets: targetsFor({}), opened: new Set(['a.example/1']), images: [], lookups: [], facts: [], sections: { 1: { html: '<p>Kenya</p>' }, faq: { html: '<p>In South Korea too.</p>' } }, sweep: { countries: { 'South Korea': l }, queries: ['bank cyberattack'] } };
+  assert.deepEqual(forgotten(a), ['South Korea']);
+  assert.deepEqual(forgotten({ ...a, opened: new Set(['b.example/2']) }), [], 'the electricity report needs no reading');
+});
+
+test('no_section_is_told_twice', () => {
+  const a = { sections: { 1: { heading: 'What should customers do now?', html: '<p>Wait.</p>' }, 2: { heading: 'Ghana', html: '<p>GH¢22.5 million, then GH¢209.7 million in 2026.</p>' }, 3: { heading: 'What should customers do now', html: '<p>Call.</p>' }, 4: { heading: 'Losses', html: '<p>From 22.5 to 209.7 million.</p>' }, 5: { heading: 'Spain', html: '<p>In 2026: 397,000 cards.</p>' } } };
+  assert.deepEqual(toldTwice(a), [['1', '3'], ['2', '4']]);
 });

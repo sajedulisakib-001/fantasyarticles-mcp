@@ -100,8 +100,7 @@ function checklist(firstStep, { effort, minSources } = {}) {
       + `with find-skills. ${RULES.optionalSkills.text} ${RULES.skillUsed.text} `
       + 'Write down every skill you use: check_article asks for them.',
     `3. RESEARCH (effort: ${need.effort}): at least ${need.sources} trustworthy sources from ${need.sites} different sites, found with your own web search and `
-      + `at least ${need.lookups} lookups of ${need.kinds} kinds with the research tools, always with the ARTICLE ID (the kinds are trends, papers, books, encyclopedia, news and so on: `
-      + 'find_trends is one kind, and each group of sources in research is another; market_data is only for money topics). Sources to trust ('
+      + 'the MCP\'s search tools (news_search, research), always with the ARTICLE ID; every website you open with read_source counts. Sources to trust ('
       + 'official bodies, research, established news). '
       + `${RULES.latestFirst.text} `
       + `${RULES.readSources.text} For each, keep the URL and one sentence copied exactly from the page that supports your text. `

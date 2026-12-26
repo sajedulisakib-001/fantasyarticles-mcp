@@ -5,8 +5,8 @@ import { SKILLS_RULE } from './skills.mjs';
 
 /** What an article must reach. Balanced is the default; the user can ask for more, never less. */
 export const EFFORT = {
-  balanced: { sources: 5, sites: 4, lookups: 6, kinds: 2, imagesMin: 2, imagesMax: 4 },
-  maximum: { sources: 8, sites: 6, lookups: 10, kinds: 3, imagesMin: 4, imagesMax: 6 },
+  balanced: { sources: 5, sites: 4, lookups: 4, kinds: 1, imagesMin: 2, imagesMax: 4 },
+  maximum: { sources: 8, sites: 6, lookups: 6, kinds: 1, imagesMin: 4, imagesMax: 6 },
 };
 
 /** Every other number the server checks. The playbook must state the same ones. */

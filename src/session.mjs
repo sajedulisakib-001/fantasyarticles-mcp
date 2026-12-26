@@ -106,6 +106,12 @@ export function recordOpened(id, ...urls) {
   if (a && a.opened.size < MAX_RECEIPTS) { for (const u of urls) if (u) a.opened.add(plainUrl(u)); keep(id); }
 }
 
+/** A page the agent tried to open, but the website refused or was down. */
+export function recordTried(id, url) {
+  const a = getArticle(id);
+  if (a && url && !(a.tried ||= []).includes(plainUrl(url)) && a.tried.length < 200) { a.tried.push(plainUrl(url)); keep(id); }
+}
+export const wasTried = (a, url) => a.opened.has(plainUrl(url)) || Boolean(a.tried?.includes(plainUrl(url)));
 export const wasOpened = (a, url) => a.opened.has(plainUrl(url));
 
 /** Figures from market_data: numbers the article may use without a web page that shows them. */
@@ -121,10 +127,11 @@ export function receiptsOf(a) {
 }
 
 /** Reports by country that news_search found for this article. */
-export function recordSweep(id, items) {
+export function recordSweep(id, items, queries = []) {
   const a = getArticle(id);
   if (!a) return { countries: {} };
   a.sweep ||= { countries: {} };
+  a.sweep.queries = [...new Set([...(a.sweep.queries || []), ...queries])].slice(0, 80);
   for (const i of items) for (const c of i.countries) {
     const l = (a.sweep.countries[c] ||= []);
     if (l.length < 5 && !l.some((x) => x.url === i.url)) l.push({ title: i.title, url: i.url, date: i.date });
