@@ -27,7 +27,9 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 - no machine-sounding phrases ("delve", "in today's fast-paced world", "rich tapestry" …);
 - the rules of the article type (history and biography: real dates from at least 3 years; news: the date;
   fact check: a verdict; health and money: a not-advice line);
-- the article has at least 500 words and the site has no post with the same title.
+- the article has at least 1,500 words (explainer, history, biography, guide), 1,000 (how-to, list, comparison) or 600 (news, fact check), and the site has no post with the same title;
+- a beginner can follow it: terms explained where they first appear, at least 2 everyday examples in explainers and guides, nothing said twice;
+- the review is finished (`review_article`): every statement was compared with the source pages by a fresh reader.
 
 `create_post` also requires a summary, a meta description (50–200 characters) and 3 to 6 tags.
 
@@ -177,8 +179,9 @@ which already has its header, menu, footer and the title.
 - **Internal links (keeps readers on the site):** 2 to 4 links to related FantasyArticles posts
   (from `top_posts`, `trending` or `list_posts`), with descriptive link text. A follow-up must
   link to the post it follows, and you should suggest adding a link back.
-- **Length:** use the best-lift `word_count` bucket in `formats`. Without data, 900 to 1,500 words
-  for evergreen topics. Never pad.
+- **Length:** at least 1,500 words for explainers, history, biographies and guides, 1,000 for how-tos, lists and comparisons, 600 for
+  news and fact checks; each main section at least 150 words (80 in news). Write for a reader who knows nothing about the subject.
+  Reasons and examples make an article long enough. Never pad.
 - **Ending:** a clear takeaway and one natural next step, such as a link to a related article.
   No "Thoughts?" or other engagement bait.
 - **Trust:** say how we know things. Put "As of <month year>" next to facts that can change. For
@@ -268,6 +271,7 @@ Read `get_playbook` part `images` for the steps, the editor and the tools the us
 - [ ] `content` is a fragment: it starts with `<p>`, has no `<html>`, `<head>`, `<body>`, `<header>`, `<footer>` or `<h1>`.
 - [ ] 2 to 4 internal links to our posts.
 - [ ] The human-sounding edit is done.
+- [ ] `review_article` says the review is finished.
 - [ ] 2 to 4 images, each looked at, showing the right subject, place and time, with alt text and credit.
 - [ ] `check_article` passed for exactly this content (you have its `verification_id`).
 - [ ] Summary, meta title, meta description, slug, category and tags are set.

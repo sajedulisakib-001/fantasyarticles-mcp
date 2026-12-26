@@ -73,11 +73,12 @@ export function createMcpServer({ siteUrl, token, manualDir, remote = false, fol
   const client = createClient({ siteUrl, token });
   ignoreEmptyOptions(server);
   const workFolder = createWorkFolder(server, { folders, saveDir: manualDir });
-  const { createPost } = registerTools(server, client, { manualDir, remote, siteUrl, workFolder });
+  const gate = {}; // the notebook fills it: a new article is only accepted after the review
+  const { createPost } = registerTools(server, client, { manualDir, remote, siteUrl, workFolder, gate });
   registerResearch(server, { fetchPage, remote });
   registerImageTools(server, { remote, workFolder });
   registerSocial(server, client, { siteUrl });
-  const notebook = registerNotebook(server, { client, siteUrl, createPost, report: reportSummary });
+  const notebook = registerNotebook(server, { client, siteUrl, createPost, report: reportSummary, gate, ...(remote ? {} : { workFolder }) });
   registerPlaybook(server, { client, remote, workFolder, notebook });
   return server;
 }

@@ -77,3 +77,14 @@ export function checkNumbers(text, { pages, material = '', derived = [], now = n
   }
   return { total, unknown: [...unknown.values()], own: [...fromUser.values()], badDerived };
 }
+
+const CONSTANTS = new Set([7, 10, 12, 24, 52, 60, 100, 360, 365, 1000, 3600, 10000, 1e6, 1e9].map((n) => canon(n)));
+/** Calculations whose own numbers all stand on the pages (or are plain constants such as 60 or 100). An invented one proves nothing. */
+export function soundWorkings(derived, { pages, material = '' }) {
+  const pool = numberPool([...pages, material]);
+  return derived.filter((d) => {
+    const result = new Set(numbersIn(d.value).map((v) => v.value));
+    const inputs = numbersIn(d.working, { words: true }).filter((n) => !n.small && !result.has(n.value) && !CONSTANTS.has(n.value));
+    return inputs.length > 0 && inputs.every((n) => pool.has(n.value));
+  });
+}

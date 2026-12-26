@@ -126,7 +126,7 @@ function checklist(firstStep, { effort, minSources } = {}) {
       + 'existing category, named as in the subject map) and tell the user; if the key may not create categories, use the closest one.',
     `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, seo (focus_keyword, meta_title, meta_description, slug), image_id, images_checked, sources (url + exact quote), `
       + 'derived_numbers, skills_used and required_skills_installed. Fix every error and check '
-      + 'again until it passes; it returns a quality score and a verification_id. Fix the article, never the wording around a problem.',
+      + 'again until it passes; it returns a quality score and a verification_id. Fix the article, never the wording around a problem. When it asks for the review, call review_article and follow it to the end (best with a fresh subagent), then check again.',
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
       + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
       + 'create_post saves a CSV for Bulk Post Upload. '

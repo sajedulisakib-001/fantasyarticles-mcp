@@ -20,3 +20,4 @@ bench/results/
 # src/plugin.mjs is installing the packages
 .installing/
 fantasyarticles-images/
+fantasyarticles-reports/

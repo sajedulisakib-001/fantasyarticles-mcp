@@ -1,4 +1,5 @@
 // One rule set: every shared rule is worded once (src/rules.mjs), appears where it should, and nothing contradicts it.
+import { minWords } from '../../src/depth.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -66,7 +67,7 @@ test('the_playbook_states_the_limits_the_server_checks', () => {
     `at least ${EFFORT.balanced.lookups} lookups of ${EFFORT.balanced.kinds} kinds`,
     `the quality score is at least ${LIMITS.score} of 100`,
     `Maximum means ${EFFORT.maximum.sources} sources from ${EFFORT.maximum.sites} sites and ${EFFORT.maximum.lookups} lookups of ${EFFORT.maximum.kinds} kinds`,
-    `at least ${LIMITS.words} words`,
+    `at least ${minWords('explainer').toLocaleString('en-US')} words`,
     `meta description (${LIMITS.metaDescriptionMin}–${LIMITS.metaDescriptionMax} characters)`,
     `${LIMITS.tagsMin} to ${LIMITS.tagsMax} tags`,
   ]) assert.ok(t.includes(s), s);
