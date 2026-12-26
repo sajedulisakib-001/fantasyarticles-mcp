@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -20,7 +20,7 @@ import { acceptTextValues } from '../../src/lenient.mjs';
 import { createWorkFolder } from '../../src/workFolder.mjs';
 import { classFor } from '../../src/quality.mjs';
 import { sentencesOf } from '../../src/sentences.mjs';
-import { ANSWER_MAX, SMALL_TOOLS, firstWords, fitAnswer } from '../../src/small.mjs';
+import { ANSWER_MAX, SMALL_TOOLS, firstWords, fitAnswer, isSmall, smallByDefault } from '../../src/small.mjs';
 import { createMcpServer } from '../../src/mcpServer.mjs';
 import { sectionHtml } from '../../src/smallHtml.mjs';
 import { getArticle, keepNotebooksIn, recordLookup } from '../../src/session.mjs';
@@ -109,7 +109,7 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
   let t = await call('start_article', { mode: 'my_article', topic: 'The birthday paradox' });
   const article_id = t.match(/art_[\w-]+/)[0];
   assert.match(t, /STEP 1 OF 8: TOPIC/);
-  t = await call('save_notes', { article_id, topic: 'The birthday paradox', angle: 'Counts the pairs', article_type: 'explainer', subject: 'mathematics', required_skills_installed: ['humanizer', 'find-skills', 'content-strategy', 'copywriting'] });
+  t = await call('save_notes', { article_id, topic: 'The birthday paradox', angle: 'Counts the pairs', article_type: 'explainer', subject: 'mathematics' });
   assert.match(t, /STEP 2 OF 8: RESEARCH/);
   for (const [i, kind] of ['trends', 'papers', 'encyclopedia', 'papers', 'news', 'papers'].entries()) recordLookup(article_id, { kind, source: `s${i}`, query: `question ${i}` });
 
@@ -258,4 +258,45 @@ test('a_strange_slug_or_a_link_cannot_move_the_report', async () => {
   writeFileSync(join(outside, 'x.html'), 'mine');
   await assert.rejects(w.allow(join(work, 'a-check-report.html')), /outside_working_folder/);
   assert.equal(readFileSync(join(outside, 'x.html'), 'utf8'), 'mine');
+});
+
+test('an_agent_that_asks_again_and_again_is_stopped_with_the_next_call', async () => {
+  // 26 December 2026: after "Yes, install them" a weak model called next_step eight times and got the same text eight times.
+  let t = await call('start_article', { mode: 'my_article', topic: 'Global Cyber Attacks on Banks', angle: 'Recent attacks, by country' });
+  const article_id = t.match(/art_[\w-]+/)[0];
+  assert.doesNotMatch(t, /install them|npx/i);
+  await call('next_step', { article_id });
+  await call('next_step', { article_id });
+  t = await call('next_step', { article_id });
+  assert.match(t, /^STOP CALLING next_step: you called it 3 times/);
+  assert.match(t, /still needed: article_type; subject\)/, 'the topic of the user is already kept');
+  assert.match(t, /DO NOW: call save_notes with \{"article_id":"art_/);
+  t = await call('save_notes', { article_id, article_type: 'news', subject: 'technology' });
+  assert.match(t, /STEP 2 OF 8.*DO NOW: call research with/s);
+  assert.ok(Buffer.byteLength(t) <= 4096);
+});
+
+test('a_forgotten_article_id_is_filled_in_on_the_users_own_computer', async () => {
+  for (const [remote, ok] of [[false, true], [true, false]]) {
+    const server = createMcpServer({ siteUrl: 'http://127.0.0.1:1', token: 'test-token-0123456789', remote });
+    const [c, s2] = InMemoryTransport.createLinkedPair();
+    await server.connect(s2);
+    const it = new Client({ name: 't', version: '0' });
+    await it.connect(c);
+    const r = await it.callTool({ name: 'save_notes', arguments: { angle: 'kept without an id' } }).catch((e) => ({ content: [{ text: e.message }] }));
+    assert.equal(/angle saved/.test(r.content[0].text), ok, r.content[0].text);
+    await it.close();
+  }
+});
+
+test('with_context_mode_small_mode_is_on_unless_the_user_said_no', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fa-cm-'));
+  const env = {};
+  assert.equal(smallByDefault(env, home), false);
+  mkdirSync(join(home, '.claude', 'plugins', 'cache', 'context-mode'), { recursive: true });
+  assert.equal(smallByDefault(env, home), true);
+  assert.equal(env.SMALL_CONTEXT, 'on');
+  const off = { SMALL_CONTEXT: 'off' };
+  assert.equal(smallByDefault(off, home), false);
+  assert.equal(isSmall(off), false);
 });

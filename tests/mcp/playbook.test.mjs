@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
 import { registerPlaybook, PLAYBOOK_DIR } from '../../src/playbook.mjs';
-import { REQUIRED_SKILLS, REQUIRED_SKILLS_QUESTION } from '../../src/skills.mjs';
+import { REQUIRED_SKILLS, SKILLS_RULE, missingSkillFiles } from '../../src/skills.mjs';
 import { INSTRUCTIONS } from '../../src/mcpServer.mjs';
 import { createWorkFolder } from '../../src/workFolder.mjs';
 
@@ -395,36 +395,43 @@ test('subject_keys_in_the_map_match_the_checker', async () => {
   assert.deepEqual([...inMap].sort(), [...SUBJECTS].sort());
 });
 
-// ---- Required skills: one Yes/No question, install on Yes, no article on No ----
-test('checklist_starts_with_the_required_skills_gate', async () => {
+// ---- Required skills: they come with the server, nobody installs them ----
+test('the_checklist_never_asks_to_install_the_required_skills', async () => {
   for (const args of [{ mode: 'article_of_the_day' }, { mode: 'my_article', topic: 'My garden', info: 'notes' }]) {
     const t = toolText(await mcp.callTool({ name: 'start_article', arguments: args }));
-    inOrder(t, ['0. REQUIRED SKILLS', REQUIRED_SKILLS_QUESTION, '1. TOPIC']);
-    for (const name of REQUIRED_SKILLS) assert.ok(t.includes(name), name);
-    assert.match(t, /Yes/);
-    assert.match(t, /\bNo\b/);
-    assert.match(t, /wait for the answer/i);
-    assert.match(t, /required_skills_installed/);
+    inOrder(t, ['0. REQUIRED SKILLS', SKILLS_RULE, '1. TOPIC']);
+    assert.doesNotMatch(t, /Install them now|required_skills_installed|npx skills add blader/);
   }
 });
 
-test('playbook_files_require_the_four_skills', () => {
-  const skills = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
-  assert.match(skills, /## Required skills/);
-  for (const name of REQUIRED_SKILLS) assert.ok(skills.includes(name), name);
+test('the_four_skills_are_included_with_their_licences', async () => {
+  assert.deepEqual(missingSkillFiles(), []);
+  for (const name of REQUIRED_SKILLS) {
+    const dir = join(PLAYBOOK_DIR, '..', 'skills', name);
+    assert.match(readFileSync(join(dir, 'SKILL.md'), 'utf8'), new RegExp(`^---\\n[\\s\\S]*?name: ${name}\\b`));
+    assert.match(readFileSync(join(dir, 'LICENSE'), 'utf8'), /MIT License\s+Copyright \(c\) 20\d\d \w+/);
+    let all = '';
+    for (let page = 1; page <= 20; page++) {
+      const t = toolText(await mcp.callTool({ name: 'get_playbook', arguments: { part: name, page } }));
+      assert.ok(Buffer.byteLength(t) <= 4096, `${name} page ${page}: ${Buffer.byteLength(t)} bytes`);
+      all += t.replace(/\n\(page \d+ of \d+: call again with page \d+\)$/, '');
+      if (!/call again with page/.test(t)) break;
+    }
+    assert.equal(all, readFileSync(join(dir, 'SKILL.md'), 'utf8'), 'every page together is the whole skill');
+  }
+});
+
+test('playbook_files_say_the_same_about_the_skills', () => {
   for (const f of ['skills.md', 'setup.md']) {
     const t = readFileSync(join(PLAYBOOK_DIR, f), 'utf8');
-    assert.ok(t.includes(REQUIRED_SKILLS_QUESTION), `${f} quotes the question word for word`);
-    assert.doesNotMatch(t, /without them\.|playbook alone|follow the playbook without them|no extra skills/i, f);
+    assert.ok(t.includes(SKILLS_RULE), f);
+    assert.doesNotMatch(t, /Install them now|without them I will not/, f);
   }
-  const aotd = readFileSync(join(PLAYBOOK_DIR, 'article-of-the-day.md'), 'utf8');
-  assert.doesNotMatch(aotd, /why none could be used|If the humanizer skill is installed/);
-  assert.match(aotd, /required skills/i);
 });
 
 test('server_instructions_name_the_required_skills', () => {
   for (const name of REQUIRED_SKILLS) assert.ok(INSTRUCTIONS.includes(name), name);
-  assert.match(INSTRUCTIONS, /Yes\/No/);
+  assert.ok(INSTRUCTIONS.includes(SKILLS_RULE));
 });
 
 // ---- Update check: once per session the agent pulls the MCP's latest version from GitHub ----
@@ -448,28 +455,17 @@ test('check_connection_reports_the_mcp_version_and_update_command', async () => 
   assert.match(d.mcp.update_command, /npm run --prefix .* update/);
 });
 
-// ---- Setting up the required skills: the agent does it, asks before system changes, hands over what it can't do ----
+// ---- Setting up an optional skill: the agent does it, asks before system changes, hands over what it can't do ----
 test('skills_rules_explain_how_to_install_and_hand_over', () => {
   const t = readFileSync(join(PLAYBOOK_DIR, 'skills.md'), 'utf8');
-  const s = t.slice(t.indexOf('## Installing the required skills'));
-  assert.ok(t.includes('## Installing the required skills'));
+  const s = t.slice(t.indexOf('## Installing an optional skill'));
+  assert.ok(t.includes('## Installing an optional skill'));
   for (const w of ['node -v', 'git --version', 'one skill at a time', 'exit code', 'EBADENGINE', 'nvm', 'warning',
     'run it themselves', 'check again', 'new shell']) {
     assert.ok(s.includes(w), w);
   }
   assert.match(s, /sandbox/);                         // never switch protections off to get past a block
-  assert.match(s, /without the four skills/);         // no "manual humanizer" instead of the skills
-});
-
-test('step_0_hands_over_instead_of_giving_up', async () => {
-  const t = toolText(await mcp.callTool({ name: 'start_article', arguments: { mode: 'article_of_the_day' } }));
-  const step0 = t.slice(t.indexOf('0. REQUIRED SKILLS'), t.indexOf('1. TOPIC'));
-  assert.match(step0, /Installing the required skills/);
-  assert.match(step0, /exactly what to do/);
-  assert.match(step0, /check again/);
-  assert.match(step0, /Never write the article without/);
-  const setup = readFileSync(join(PLAYBOOK_DIR, 'setup.md'), 'utf8');
-  assert.match(setup, /Installing the required skills/);
+  assert.match(s, /never waits for an optional skill/);
 });
 
 // ---- Rules from a real session that went wrong ----

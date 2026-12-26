@@ -257,8 +257,8 @@ The AI can't save an article until the server has checked it (`check_article`):
   checked (CC0, public domain, CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
   credit. The credit (title, creator, licence) is saved as the image caption and added under the article
   or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
-- **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) must be installed,
-  and the AI must list the skills it used, including the humanizer on the final draft.
+- **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) come with the MCP; nothing to install.
+  The AI must list the skills it used, including the humanizer on the final draft.
 - **Real research:** the AI must look things up in several kinds of places (trends, encyclopaedia, papers, books, archives,
   news, data) with the server's research tools, and open every page it cites. The server keeps the receipts.
 - **Real numbers:** every number and date must be on a source page, or be worked out from one with the working shown.
@@ -361,11 +361,12 @@ list them as **setup_agent**, **article_of_the_day** and **write_my_article**.
   voice, and asks before publishing private details. You can also just say it in chat, e.g.
   *"Write an article about my rooftop garden; here are my notes: …"*.
 
-**Required skills.** Every article needs **humanizer**, **find-skills**, **content-strategy** and
-**copywriting** (free, no API keys). If any is missing, the AI asks you one Yes/No question: *"FantasyArticles
-needs 4 skills to write articles … These are the most important skills and must be installed: without them I
-will not write any article. Install them now?"* Yes installs them; No means no article is written. Apps that
-can't install skills (for example ChatGPT) can't write articles.
+**Required skills.** Every article uses **humanizer**, **find-skills**, **content-strategy** and **copywriting**. They come with
+the MCP, so there is nothing to install, and apps without skills (for example ChatGPT) read them through `get_playbook`.
+
+They are included unchanged under their MIT licences, which stand next to them in `skills/`: humanizer by Siqi Chen
+(`blader/humanizer`), find-skills by Vercel (`vercel-labs/skills`), content-strategy and copywriting by Corey Haines
+(`coreyhaines31/marketingskills`).
 
 For each article the AI also decides which optional skills it needs (`playbook/skills.md` maps needs to skills, such as
 recent opinions → last30days, scientific data → claude-scientific-skills, image → imagegen). If none fits, it
@@ -404,6 +405,8 @@ With small models also turn on small-context mode, in a terminal in the MCP fold
 ```sh
 npm run small -- on
 ```
+
+When the context-mode plugin is installed, small-context mode is on by itself, because that plugin cuts long answers. `npm run small -- off` switches it off.
 
 Using FreeLLMAPI? Set `FREELLMAPI_CONTEXT_HANDOFF=on_model_switch` in its settings, choose models that support tools, and leave out models under about 32,000 tokens: your AI app's own instructions can already fill those. The context-mode plugin is a good extra for other large output, but the article doesn't depend on it.
 

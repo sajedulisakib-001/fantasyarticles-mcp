@@ -12,6 +12,7 @@ import { RULES } from './rules.mjs';
 import { registerSocial } from './social.mjs';
 import { isPlugin, pluginSetupCommand } from './env.mjs';
 import { isSmall, smallTools } from './small.mjs';
+import { latestArticle } from './session.mjs';
 import { registerNotebook } from './notebook.mjs';
 import { createWorkFolder } from './workFolder.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
@@ -29,9 +30,7 @@ const BASE_INSTRUCTIONS =
       + 'and do the small step it returns; then call next_step for each next one. The server keeps your quotes, sections and pictures: when your context was cut or you took over from another model, call next_step and go on, never start again. '
       + 'If you also have the context-mode tools, use ctx_search or ctx_resume for other large output; the article itself is in the notebook. get_playbook returns all the rules (long). The same content is in the prompts article_of_the_day / write_my_article '
       + 'and the resources fantasyarticles://playbook…, for apps that show them. '
-      + 'Four skills are required before any article: humanizer, find-skills, content-strategy and copywriting. If any is missing, '
-      + 'ask the user the Yes/No question from start_article step 0; install them on Yes, and write no article on No '
-      + '(never "manually" instead of the skills). '
+      + `${RULES.requiredSkills.text} `
       + `${RULES.workingFolder.text} ${RULES.effort.text} ${RULES.paid.text} `
       + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} ${RULES.noOwnCsv.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
@@ -54,11 +53,13 @@ export const INSTRUCTIONS = instructionsFor();
  * Some AI apps fill in every optional field, with "" or null for "not used". Where the field doesn't accept that value,
  * it is left out instead of refusing the whole call. A field that accepts "" (to clear something) still gets it.
  */
-function ignoreEmptyOptions(server) {
+function ignoreEmptyOptions(server, latest) {
   const check = server.validateToolInput?.bind(server);
   if (!check) return;
   server.validateToolInput = (tool, args, name) => {
     const shape = tool.inputSchema?.shape;
+    // A weak model often forgets the id: on the user's own computer there is one article in work, so take that one.
+    if (latest && shape?.article_id && !shape.article_id.safeParse(undefined).success && args && typeof args === 'object' && !args.article_id) { const id = latest(); if (id) args = { ...args, article_id: id }; }
     if (!shape || !args || typeof args !== 'object') return check(tool, args, name);
     const used = Object.entries(args).filter(([key, value]) => !((value === '' || value === null) && shape[key]
       && !shape[key].safeParse(value).success && shape[key].safeParse(undefined).success));
@@ -71,7 +72,7 @@ export function createMcpServer({ siteUrl, token, manualDir, remote = false, fol
   if (!remote && isSmall()) smallTools(server);
   acceptTextValues(server);
   const client = createClient({ siteUrl, token });
-  ignoreEmptyOptions(server);
+  ignoreEmptyOptions(server, remote ? null : latestArticle);
   const workFolder = createWorkFolder(server, { folders, saveDir: manualDir });
   const gate = {}; // the notebook fills it: a new article is only accepted after the review
   const { createPost } = registerTools(server, client, { manualDir, remote, siteUrl, workFolder, gate });

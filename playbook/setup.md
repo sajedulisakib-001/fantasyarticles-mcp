@@ -34,36 +34,14 @@ Never ask the user to paste their AI key into the chat. It belongs only in the M
 
 Read the skills rules: `get_playbook` part `skills` (resource `fantasyarticles://playbook/skills`, same text).
 
-Four skills are required: **humanizer** (removes machine-sounding writing), **find-skills** (finds a skill
-for a particular article later), **content-strategy** (topic and angle) and **copywriting** (titles and hooks).
-They are free, need no API keys, and have MIT licences. Without them no article is written.
+The four required skills (humanizer, find-skills, content-strategy and copywriting) come with this MCP: never ask the user to install them. If your app doesn't show one, read it with get_playbook, part "humanizer", "find-skills", "content-strategy" or "copywriting".
 
-1. **Check what your app can do.** Can you run shell commands (for `npx skills add`)? Does your app
-   have skills or plugins? If not (for example ChatGPT), tell the user that this app can't install the
-   required skills, so it can't write FantasyArticles articles, and that an app with skills (Claude Code,
-   Codex, Cursor, Gemini CLI, Antigravity, VS Code …) can. Then go to step 3b.
-2. **See what is already installed.** Look at your list of available skills (and run `npx skills list`
-   if your app supports it). Tell the user which of these are installed: humanizer, find-skills,
-   content-strategy, copywriting, marketing-psychology, social-content, last30days.
-3. **If any required skill is missing, ask one Yes/No question.** Ask exactly this, as a Yes/No choice (your
-   app's question tool with the two options Yes and No; otherwise a message ending in "Yes / No"), and wait
-   for the answer:
-
-   > FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
-
-4. **Install nothing without the user's clear yes.** **Yes:** set them up yourself, as the skills rules'
-   section "Installing the required skills" describes: check node, npx and git first, ask with a warning
-   before changing anything outside this project, install one skill at a time (project scope; `-g` only if
-   the user wants it for every project), and hand over to the user what your app blocks or can't do.
-   **No:** install nothing, and tell the user that no article will be written until they say Yes.
-5. **Confirm each install worked:** the skill now appears in `npx skills list` (a folder alone is not
-   enough: an install that printed "Installation failed" failed). Never say a skill is installed until you
-   have confirmed it, and when the user has done a step for you, check again before you carry on.
-6. **Remember** which skills are installed (step 4 below), so every article uses them.
+Install nothing without the user's clear yes. When an optional skill was installed, confirm that it really appears in the list of skills
+(`npx skills list`, or `npx skills add` again when it failed) before you say so.
 
 Optional skills from the table are offered only when an article needs them (start_article's SKILLS
 step), and installed only after the user's yes. For every article, `check_article` asks which skills you
-used and checks that the four required skills are installed.
+used.
 
 ## 3a. Choose the image tool
 

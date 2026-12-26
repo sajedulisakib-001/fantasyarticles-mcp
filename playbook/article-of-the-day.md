@@ -19,8 +19,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 - every one of those sources is linked in the article;
 - at least 2 images, each from `upload_image` with licence and credit known, looked at with `fetch_image`, at least 600 pixels
   wide, with alt text, and described in `images_checked`;
-- the 4 required skills are installed (humanizer, find-skills, content-strategy, copywriting) and you list
-  the skills you used, including the humanizer on the final draft;
+- you list the skills you used, including the humanizer on the final draft (the four required skills come with this MCP);
 - you pass the ARTICLE ID from `start_article` (so the checklist and rules were read);
 - at least 3 `h2` sections, a "Sources" heading, and an FAQ section (except news and fact checks);
 - at least 2 links to our own posts once the site has a few posts;
@@ -100,8 +99,7 @@ Decide whether the piece is mainly **searchable** (answers a question people typ
 **shareable** (a story or surprise people pass on). Over a week, aim for roughly 60% searchable,
 30% shareable and 10% experiments.
 
-**Choose the skills for this article.** The 4 required skills must already be installed (checklist step 0:
-one Yes/No question if any is missing, and no article on No). Use content-strategy for the topic and angle
+**Choose the skills for this article.** The required skills come with this MCP. Use content-strategy for the topic and angle
 and copywriting for the title and hooks. Then list what else this article needs (for example recent
 opinions, deep research, scientific data, a generated image) and follow the skills rules
 (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`): use installed skills that match, offer
@@ -245,7 +243,7 @@ Read `get_playbook` part `images` for the steps, the editor and the tools the us
    `list_tags`: reuse 3 to 6 existing tags, preferring tags with good lift in the report.
 2. Check every fact again before you save: reopen the source, compare the wording, and look for a second source for
    anything surprising. Then call `check_article` with the ARTICLE ID (`article_id`), the final title, article_type, subject, content,
-   image_id, images_checked, sources (url + exact quote), derived_numbers, skills_used and required_skills_installed. Fix every error it lists and check again until it passes.
+   image_id, images_checked, sources (url + exact quote), derived_numbers and skills_used. Fix every error it lists and check again until it passes.
 3. Call `create_post` with the same title and content, summary, category_id, tags, image_id,
    meta_title, meta_description, meta_keywords, slug and the `verification_id`.
 4. The post is saved as a draft, or waits for approval, unless the owner lets this key publish.

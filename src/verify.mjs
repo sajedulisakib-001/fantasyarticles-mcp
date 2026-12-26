@@ -10,7 +10,7 @@ import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
 import { checkNumbers } from './numbers.mjs';
 import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong, qualityScore } from './quality.mjs';
-import { missingRequiredSkills, skillName } from './skills.mjs';
+import { missingSkillFiles, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
 import { subjectChecks } from './subjects.mjs';
 import { newestDate, daysSince } from './dates.mjs';
@@ -266,11 +266,8 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   }
 
   // Skills: the required ones are installed, and the humanizer was run on the draft.
-  const missing = missingRequiredSkills(input.required_skills_installed);
-  if (missing.length) {
-    errors.push(`Required skills not installed: ${missing.join(', ')}. Ask the user the Yes/No question from start_article step 0, `
-      + 'install them on Yes and list all four in required_skills_installed. On No, write no article.');
-  }
+  const missing = missingSkillFiles();
+  if (missing.length) errors.push(`Files of this MCP are missing (skills/${missing.join(', skills/')}): ask the user to run its update.`);
   const skills = (input.skills_used || []).map((s) => skillName(s?.name)).filter(Boolean);
   if (!skills.includes('humanizer')) {
     errors.push('Run the humanizer skill on the final draft and list it in skills_used (name and purpose), with every other skill you used.');
