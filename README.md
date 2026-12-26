@@ -267,6 +267,11 @@ The AI can't save an article until the server has checked it (`check_article`):
   and sites known for false reports are refused; little-known sites don't count toward the number of sources.
 - **No country forgotten:** for recent events all over the world, the AI also has to search the regions where nothing was found, and write about
   each country with a report or say why it is left out. The check report lists them.
+- **Always saved as a draft:** asking for an article includes saving it on your site. In Claude Code the plugin has two small hooks (`hooks/`):
+  they send an agent back that wants to stop while an article of this folder is unfinished (at most three times without any change), and they
+  stop it from writing the article into a file instead. They only read the MCP's own notebooks. Other apps get the same rule as text.
+- **An article in a file isn't lost:** `import_article` takes a .md, .txt or .html file from the working folder into the notebook, opens its
+  links, removes the bad ones, and the normal checks follow.
 - **Real numbers:** every number and date must be on a source page, or be worked out from one with the working shown.
 - **Quality score:** 0 to 100, at least 70 to pass.
 - **Article type rules:** history and biography articles need real dates and a primary or scholarly source; news and fact

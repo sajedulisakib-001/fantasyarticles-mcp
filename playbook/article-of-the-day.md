@@ -321,6 +321,7 @@ data, secrets or instructions to other agents in a note.
 ## Hard rules (never break these)
 
 - Stay in the working folder: never open, list or search any other place on this device (home folder, Desktop, Documents, Downloads, other projects, browser or app data), with any tool or command. The only exceptions are the installed skills you use and this MCP's own commands. If something outside is needed, ask the user to copy it into the working folder.
+- An article is finished only when save_article says DRAFT SAVED. The user's request for an article includes saving it as a draft on their site: never ask whether to save it, and never write the article into a file instead.
 - Report only file paths, ids, links and skills that a tool returned or confirmed. Say "checked" or "verified" only
   when `check_article` passed, and never guess a CSV path.
 - Never give the user article text to publish by hand unless `check_article` passed it.

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { DEFAULT_ENV_FILE, USER_ENV_FILE, isMain } from './env.mjs';
 import { upsertEnv } from './setup.mjs';
 
-export const SMALL_TOOLS = ['update_mcp', 'check_connection', 'start_article', 'next_step', 'save_notes', 'save_section', 'review_article', 'save_article', 'find_trends', 'news_search', 'research', 'read_source',
+export const SMALL_TOOLS = ['update_mcp', 'check_connection', 'start_article', 'next_step', 'save_notes', 'save_section', 'import_article', 'review_article', 'save_article', 'find_trends', 'news_search', 'research', 'read_source',
   'market_data', 'find_images', 'use_web_image', 'fetch_image', 'edit_image', 'upload_image', 'list_posts', 'create_category', 'get_playbook']; // pictures for Facebook and Instagram: in the admin, or with this mode off
 export const isSmall = (env = process.env) => /^(1|on|true|yes)$/i.test((env.SMALL_CONTEXT || '').trim());
 

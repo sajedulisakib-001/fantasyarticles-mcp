@@ -106,6 +106,10 @@ export const RULES = {
     text: 'Never download a web image with curl, wget, a browser or a script: only this MCP\'s image tools may fetch one.',
     in: ['checklist', 'playbook/article-of-the-day.md', 'playbook/images.md'],
   },
+  savedIsDone: {
+    text: 'An article is finished only when save_article says DRAFT SAVED. The user\'s request for an article includes saving it as a draft on their site: never ask whether to save it, and never write the article into a file instead.',
+    in: ['instructions', 'playbook/article-of-the-day.md', 'playbook/your-article.md'],
+  },
   reportOnly: {
     text: 'Report only file paths, ids, links and skills that a tool returned or confirmed.',
     in: ['instructions', 'checklist', 'playbook/article-of-the-day.md', 'playbook/your-article.md'],
