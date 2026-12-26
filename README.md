@@ -257,7 +257,7 @@ The AI can't save an article until the server has checked it (`check_article`):
   checked (CC0, public domain, CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
   credit. The credit (title, creator, licence) is saved as the image caption and added under the article
   or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
-- **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) come with the MCP; nothing to install.
+- **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) are taken from your computer, or from the MCP's copy when one is missing.
   The AI must list the skills it used, including the humanizer on the final draft.
 - **Real research:** the AI must look things up in several kinds of places (trends, encyclopaedia, papers, books, archives,
   news, data) with the server's research tools, and open every page it cites. The server keeps the receipts.
@@ -361,10 +361,11 @@ list them as **setup_agent**, **article_of_the_day** and **write_my_article**.
   voice, and asks before publishing private details. You can also just say it in chat, e.g.
   *"Write an article about my rooftop garden; here are my notes: …"*.
 
-**Required skills.** Every article uses **humanizer**, **find-skills**, **content-strategy** and **copywriting**. They come with
-the MCP, so there is nothing to install, and apps without skills (for example ChatGPT) read them through `get_playbook`.
+**Skills.** Every article uses **humanizer**, **find-skills**, **content-strategy** and **copywriting**. The MCP looks for each one on
+your computer. The ones you have are used as they are; for each missing one the agent reads the MCP's own copy. Nothing is
+installed and no skill appears twice. `check_connection` shows which is which.
 
-They are included unchanged under their MIT licences, which stand next to them in `skills/`: humanizer by Siqi Chen
+The copies are unchanged, under their MIT licences, which stand next to them in `included-skills/`: humanizer by Siqi Chen
 (`blader/humanizer`), find-skills by Vercel (`vercel-labs/skills`), content-strategy and copywriting by Corey Haines
 (`coreyhaines31/marketingskills`).
 

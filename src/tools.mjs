@@ -7,6 +7,7 @@ import { open, readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { createWorkFolder } from './workFolder.mjs';
+import { REQUIRED_SKILLS, installedSkills } from './skills.mjs';
 import { getArticle, keep } from './session.mjs';
 import { ApiError } from './client.mjs';
 import { isDeliveryFailure, saveManualCsv, notPostedMessage, notSavedMessage, postCsvText } from './manual.mjs';
@@ -239,7 +240,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       skills_used: z.array(z.object({ name: z.string().min(1).max(100), purpose: z.string().max(300).optional() })).max(20).optional()
         .describe('Skills you used for this article and what for'),
       required_skills_installed: z.array(z.string().min(1).max(100)).max(20).optional()
-        .describe('Not needed any more: the required skills come with this MCP'),
+        .describe('Not needed any more: the server looks for the skills itself'),
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, safe(async (a) => {
@@ -602,6 +603,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     }));
   }
 
+  /** For each skill of an article: the user's own, or the copy of this MCP. */
+  const skillsInfo = async () => { const have = installedSkills(await workFolder.folders().catch(() => [])); return Object.fromEntries(REQUIRED_SKILLS.map((s) => [s, have.includes(s) ? 'installed' : 'copy of the MCP'])); };
   server.registerTool('check_connection', {
     title: 'Check the connection',
     description: 'Check that this MCP server can reach the site with its key: who the key acts as, what it may do, which '
@@ -621,7 +624,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         permissions: perms,
         allow_publish: !!d.allow_publish,
         missing_for_article_of_the_day: missing,
-        ...(remote ? {} : { mcp: mcpInfo(), machine: await machineInfo() }),
+        ...(remote ? {} : { mcp: mcpInfo(), skills: await skillsInfo(), machine: await machineInfo() }),
         next_step: missing.length
           ? 'Ask the user to tick these on the key in Admin → My AI keys → Edit (their role in Users → Roles & Permissions must allow them).'
           : 'Ready. Read fantasyarticles://playbook or run the article_of_the_day prompt.',
@@ -630,7 +633,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       const code = err instanceof ApiError ? err.code : 'error';
       return ok({
         connected: false,
-        ...(remote ? {} : { mcp: mcpInfo(), machine: await machineInfo() }),
+        ...(remote ? {} : { mcp: mcpInfo(), skills: await skillsInfo(), machine: await machineInfo() }),
         reason: `${code}: ${err.message}`,
         how_to_fix: connectionHelp(code),
         meanwhile: 'You can still write: create_post saves the article as a CSV file that the user uploads in Admin → Bulk Post Upload.',

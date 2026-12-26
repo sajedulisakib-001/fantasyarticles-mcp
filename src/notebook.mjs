@@ -20,7 +20,7 @@ import { getArticle, keep, latestArticle, receiptsOf, wasOpened } from './sessio
 import { cutBytes } from './small.mjs';
 import { sectionHtml } from './smallHtml.mjs';
 import { sentencesOf } from './sentences.mjs';
-import { skillName } from './skills.mjs';
+import { installedSkills, skillName, skillsLine } from './skills.mjs';
 import { ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { STRONG_SUBJECTS, STRONG_TYPES, checkArticle, datesIn, withoutExamples } from './verify.mjs';
 
@@ -140,7 +140,7 @@ function head(id, a, step) {
 /**
  * @param {{client, siteUrl?, fetchPage?, remote?: boolean, report?: (client, langId) => Promise<string>, createPost: Function, workFolder?, note?: Function}} deps
  */
-export function registerNotebook(server, { client, siteUrl, fetchPage = defaultFetchPage, report, createPost, workFolder, gate, check = checkArticle }) {
+export function registerNotebook(server, { skillsOn = installedSkills, client, siteUrl, fetchPage = defaultFetchPage, report, createPost, workFolder, gate, check = checkArticle }) {
   const ids = { article_id: z.string().max(100).describe('The ARTICLE ID') };
   const lost = 'validation_failed: unknown article_id. Call next_step without an id to find the last article, or start_article for a new one.';
   const open = (id) => {
@@ -205,7 +205,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       if (a.start.langId) out.push(`Write for lang_id ${a.start.langId}: pass it to list_posts.`);
       for (const k of ['angle', 'audience', 'tone']) if (a.start[k]) out.push(`The user's ${k}: ${cut(a.start[k], 150)}`);
       if (a.start.info) out.push(`The user's own notes (use and check them; next_step show "material" gives all): ${cut(a.start.info, 500)}`);
-      out.push('1. Skills: nothing to install. Use content-strategy (get_playbook part "content-strategy" when your app doesn\'t show it) for the topic and angle.');
+      out.push(`1. ${skillsLine(workFolder ? skillsOn(await workFolder.folders().catch(() => [])) : [])} Use content-strategy for the topic and angle.`);
       if (!a.start.topic) {
         out.push('2. Topic: find_trends and your own web search show what people look up now. Take one clear question with good sources, on a subject the site has little about, that list_posts shows we don\'t have yet.');
         out.push(cut(await quietly(() => report(client, a.start.langId)), 700));

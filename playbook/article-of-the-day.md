@@ -19,7 +19,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 - every one of those sources is linked in the article;
 - at least 2 images, each from `upload_image` with licence and credit known, looked at with `fetch_image`, at least 600 pixels
   wide, with alt text, and described in `images_checked`;
-- you list the skills you used, including the humanizer on the final draft (the four required skills come with this MCP);
+- you list the skills you used, including the humanizer on the final draft (installed on this computer, or the MCP's copy);
 - you pass the ARTICLE ID from `start_article` (so the checklist and rules were read);
 - at least 3 `h2` sections, a "Sources" heading, and an FAQ section (except news and fact checks);
 - at least 2 links to our own posts once the site has a few posts;
@@ -99,7 +99,7 @@ Decide whether the piece is mainly **searchable** (answers a question people typ
 **shareable** (a story or surprise people pass on). Over a week, aim for roughly 60% searchable,
 30% shareable and 10% experiments.
 
-**Choose the skills for this article.** The required skills come with this MCP. Use content-strategy for the topic and angle
+**Choose the skills for this article.** The four skills of every article are always there: installed on this computer, or as the MCP's copy. Use content-strategy for the topic and angle
 and copywriting for the title and hooks. Then list what else this article needs (for example recent
 opinions, deep research, scientific data, a generated image) and follow the skills rules
 (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`): use installed skills that match, offer

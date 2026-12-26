@@ -34,7 +34,7 @@ Never ask the user to paste their AI key into the chat. It belongs only in the M
 
 Read the skills rules: `get_playbook` part `skills` (resource `fantasyarticles://playbook/skills`, same text).
 
-The four required skills (humanizer, find-skills, content-strategy and copywriting) come with this MCP: never ask the user to install them. If your app doesn't show one, read it with get_playbook, part "humanizer", "find-skills", "content-strategy" or "copywriting".
+Four skills are used for every article: humanizer, find-skills, content-strategy and copywriting. The MCP looks for each one on this computer and has its own copy for each that is missing, so never ask the user to install them. Use the installed skill in your app; read a missing one with get_playbook, part "humanizer", "find-skills", "content-strategy" or "copywriting".
 
 Install nothing without the user's clear yes. When an optional skill was installed, confirm that it really appears in the list of skills
 (`npx skills list`, or `npx skills add` again when it failed) before you say so.

@@ -8,7 +8,7 @@ import { protectCommand } from './protect.mjs';
 import { isSmall } from './small.mjs';
 import { newArticleId, targetsFor } from './session.mjs';
 import { restartNotice } from './update.mjs';
-import { REQUIRED_SKILLS } from './skills.mjs';
+import { REQUIRED_SKILLS, installedSkills } from './skills.mjs';
 import { RULES, LIMITS } from './rules.mjs';
 
 export const PLAYBOOK_DIR = fileURLToPath(new URL('../playbook/', import.meta.url));
@@ -46,7 +46,7 @@ const message = (text) => ({ role: 'user', content: { type: 'text', text } });
 /** Parts of the playbook, by the name the get_playbook tool uses. */
 const PARTS = { article: 'article-of-the-day.md', setup: 'setup.md', skills: 'skills.md', your_article: 'your-article.md',
   subjects: 'subjects.md', article_types: 'article-types.md', images: 'images.md', csv_template: 'examples/csv_template.csv',
-  csv_example: 'examples/csv_example.csv', ...Object.fromEntries(REQUIRED_SKILLS.map((n) => [n, `../skills/${n}/SKILL.md`])) };
+  csv_example: 'examples/csv_example.csv', ...Object.fromEntries(REQUIRED_SKILLS.map((n) => [n, `../included-skills/${n}/SKILL.md`])) };
 
 const TODAY_RULE = () => `TODAY IS ${today()}. What you remember may be older: search. Do one step, call next_step, do the next. The server keeps your work, so never send or repeat the whole article.`;
 /** Today on this computer's own clock (not UTC, which can still be yesterday). */
@@ -275,6 +275,9 @@ export function registerPlaybook(server, { client, remote = false, workFolder, n
       page: z.number().int().min(1).max(20).optional().describe('One small page of it at a time (1, 2, 3 …)') },
     annotations: readOnly,
   }, async ({ part, page }) => {
+    if (REQUIRED_SKILLS.includes(part) && !page && workFolder && installedSkills(await workFolder.folders().catch(() => [])).includes(part)) {
+      return textResult(`The skill "${part}" is installed on this computer: use it in your app. Only if your app can't open it, read the MCP's copy: call this again with page 1.`);
+    }
     const whole = read(PARTS[part]);
     if (!page && !isSmall() && !REQUIRED_SKILLS.includes(part)) return textResult(whole);
     const pages = whole.match(/[\s\S]{1,3400}(?:\n|$)|[\s\S]{1,3400}/g) || [''];
