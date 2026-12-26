@@ -5,9 +5,9 @@ This file says which skills are required, how to choose the optional ones, and w
 
 ## Required skills
 
-The four required skills (humanizer, find-skills, content-strategy and copywriting) come with this MCP: never ask the user to install them. If your app doesn't show one, read it with get_playbook, part "humanizer", "find-skills", "content-strategy" or "copywriting".
+Four skills are used for every article: humanizer, find-skills, content-strategy and copywriting. The MCP looks for each one on this computer and has its own copy for each that is missing, so never ask the user to install them. Use the installed skill in your app; read a missing one with get_playbook, part "humanizer", "find-skills", "content-strategy" or "copywriting".
 
-They are included unchanged, with their MIT licences (`skills/<name>`). Their pages mention extra reference files that are not
+The copies are unchanged, with their MIT licences (`included-skills/<name>`), and apps don't load them, so an installed skill never appears twice. Their pages mention extra reference files that are not
 included; the main text is enough.
 
 `check_article` and `save_article` refuse an article unless the humanizer was run on the final draft (listed in `skills_used`).
@@ -84,7 +84,7 @@ Do this before researching, for every article.
    getting around the site's protections, no posting to social media without approval.
 9. **Report.** In your final message, list the skills you used and any you suggested but didn't install.
 
-If no optional skill fits, write the article with the required skills and the playbook, and say so.
+If no optional skill fits, write the article with the four skills above and the playbook, and say so.
 
 ## Which skill for which need
 

@@ -2,7 +2,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -11,7 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools } from '../../src/tools.mjs';
 import { registerPlaybook, PLAYBOOK_DIR } from '../../src/playbook.mjs';
-import { REQUIRED_SKILLS, SKILLS_RULE, missingSkillFiles } from '../../src/skills.mjs';
+import { REQUIRED_SKILLS, SKILLS_RULE, installedSkills, missingSkillFiles, skillsLine } from '../../src/skills.mjs';
 import { INSTRUCTIONS } from '../../src/mcpServer.mjs';
 import { createWorkFolder } from '../../src/workFolder.mjs';
 
@@ -407,7 +407,7 @@ test('the_checklist_never_asks_to_install_the_required_skills', async () => {
 test('the_four_skills_are_included_with_their_licences', async () => {
   assert.deepEqual(missingSkillFiles(), []);
   for (const name of REQUIRED_SKILLS) {
-    const dir = join(PLAYBOOK_DIR, '..', 'skills', name);
+    const dir = join(PLAYBOOK_DIR, '..', 'included-skills', name);
     assert.match(readFileSync(join(dir, 'SKILL.md'), 'utf8'), new RegExp(`^---\\n[\\s\\S]*?name: ${name}\\b`));
     assert.match(readFileSync(join(dir, 'LICENSE'), 'utf8'), /MIT License\s+Copyright \(c\) 20\d\d \w+/);
     let all = '';
@@ -419,6 +419,28 @@ test('the_four_skills_are_included_with_their_licences', async () => {
     }
     assert.equal(all, readFileSync(join(dir, 'SKILL.md'), 'utf8'), 'every page together is the whole skill');
   }
+});
+
+test('apps_that_load_the_plugin_see_only_our_own_skill', () => {
+  assert.deepEqual(readdirSync(join(PLAYBOOK_DIR, '..', 'skills')), ['fantasyarticles']);
+});
+
+test('each_skill_is_looked_up_before_the_copy_is_used', () => {
+  const home = mkdtempSync(join(tmpdir(), 'fa-home-'));
+  const work = mkdtempSync(join(tmpdir(), 'fa-proj-'));
+  const put = (...p) => { mkdirSync(join(...p), { recursive: true }); writeFileSync(join(...p, 'SKILL.md'), 'x'); };
+  assert.deepEqual(installedSkills([work], home), []);
+  assert.match(skillsLine([]), /none is installed.*get_playbook: humanizer, find-skills, content-strategy, copywriting\. Install nothing/);
+  put(home, '.claude', 'plugins', 'cache', 'fantasyarticles', 'fantasyarticles', '1.9.1', 'skills', 'humanizer');
+  assert.deepEqual(installedSkills([work], home), [], 'our own old version is not the skill of the user');
+  put(work, '.agents', 'skills', 'copywriting');
+  put(home, '.claude', 'plugins', 'cache', 'humanizer', 'humanizer', '1.0.0');
+  assert.deepEqual(installedSkills([work], home), ['humanizer', 'copywriting']);
+  assert.match(skillsLine(['humanizer', 'copywriting']), /use them in your app: humanizer, copywriting\. Not installed, .*: find-skills, content-strategy\./);
+  put(home, '.claude', 'skills', 'find-skills');
+  put(home, '.claude', 'plugins', 'cache', 'market', 'bundle', '2.0.0', 'skills', 'content-strategy');
+  assert.deepEqual(installedSkills([work], home), REQUIRED_SKILLS);
+  assert.doesNotMatch(skillsLine(REQUIRED_SKILLS), /get_playbook/);
 });
 
 test('playbook_files_say_the_same_about_the_skills', () => {
