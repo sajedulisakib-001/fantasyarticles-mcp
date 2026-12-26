@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -43,7 +43,7 @@ async function connect() {
   const { createPost } = registerTools(server, client, { siteUrl, manualDir: folder, workFolder, fetchPage, imagesFetch: async () => new Response(JSON.stringify({ results }), { headers: { 'Content-Type': 'application/json' } }) });
   registerResearch(server, { fetchPage });
   registerImageTools(server, { workFolder, fetchFile: async () => ({ ok: true, data: photo, type: 'image/jpeg' }) });
-  registerPlaybook(server, { client, notebook: registerNotebook(server, { client, siteUrl, fetchPage, createPost, report: reportSummary, check: (i, d) => checkArticle(i, { ...d, fetchPage }) }) });
+  registerPlaybook(server, { client, notebook: registerNotebook(server, { client, siteUrl, fetchPage, createPost, workFolder, report: reportSummary, check: (i, d) => checkArticle(i, { ...d, fetchPage }) }) });
   const [c, s] = InMemoryTransport.createLinkedPair();
   await server.connect(s);
   const it = new Client({ name: 't', version: '0' });
@@ -81,14 +81,36 @@ const call = async (name, args) => {
   longest = Math.max(longest, Buffer.byteLength(t));
   return t;
 };
-const para = (s) => `${s} ${'A room full of people holds many pairs, and each pair is one more chance for a match, so the chance grows faster than most of us expect. '.repeat(5)}`;
+let seed = 7;
+const rnd = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+const made = () => ['ba', 'ko', 'ri', 'mu', 'te', 'sa', 'lo', 'ne'].reduce((w, x, i, all) => (i < 3 ? w + all[rnd(8)] : w), 'x');
+/** A text of new, plain sentences: no numbers, no names, no repeats. */
+const para = (s, n = 38) => `${s} ${Array.from({ length: n }, () => `For example, a ${made()} ${made()} ${made()} makes the ${made()} ${made()} grow ${made()}.`).join(' ')}`;
+/** Answers a review page. careful: compares; careless: accepts everything. */
+async function review(article_id, careful = true) {
+  let t = await call('review_article', { article_id });
+  for (let i = 0; i < 200 && !/REVIEW FINISHED|can't do the review|STEP \d/.test(t); i++) {
+    if (/BEGINNER/.test(t)) { t = await call('review_article', { article_id, unclear: [], short_answer: t.split('---')[2].split('. ').slice(0, 4).join('. ').slice(0, 390) }); continue; }
+    const items = [...t.matchAll(/^(\d+)\. (.*)\n((?: {3}.*\n?)*)/gm)].map(([, n, claim, lines]) => ({ n: Number(n), claim, lines: [...lines.matchAll(/^ {3}([abc])\) (.*)$/gm)].map((m) => [m[1], m[2]]) }));
+    const own = Object.values(getArticle(article_id).sections).map((x) => x.html.replace(/\s*\[source \d+\]/g, '').replace(/\[post \d+[:\s]*([^\]]*)\]/g, '$1').replace(/<[^>]+>/g, '')).join('\n');
+    const answers = items.map(({ n, claim, lines }) => {
+      const nums = claim.match(/\d[\d.]*\d/g) || [];
+      if (!careful) return { n, answer: 'proved', line: 'a' };
+      if (!own.includes(claim)) return { n, answer: 'no' };
+      const fits = lines.find(([, l]) => nums.length && nums.every((x) => l.includes(x)));
+      return fits ? { n, answer: 'proved', line: fits[0] } : { n, answer: nums.length ? 'no' : 'explains' };
+    });
+    t = await call('review_article', { article_id, answers });
+  }
+  return t;
+}
 
 test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
   let t = await call('start_article', { mode: 'my_article', topic: 'The birthday paradox' });
   const article_id = t.match(/art_[\w-]+/)[0];
-  assert.match(t, /STEP 1 OF 7: TOPIC/);
+  assert.match(t, /STEP 1 OF 8: TOPIC/);
   t = await call('save_notes', { article_id, topic: 'The birthday paradox', angle: 'Counts the pairs', article_type: 'explainer', subject: 'mathematics', required_skills_installed: ['humanizer', 'find-skills', 'content-strategy', 'copywriting'] });
-  assert.match(t, /STEP 2 OF 7: RESEARCH/);
+  assert.match(t, /STEP 2 OF 8: RESEARCH/);
   for (const [i, kind] of ['trends', 'papers', 'encyclopedia', 'papers', 'news', 'papers'].entries()) recordLookup(article_id, { kind, source: `s${i}`, query: `question ${i}` });
 
   assert.match(await call('save_notes', { article_id, keep: [{ url: Object.keys(PAGES)[0], sentence: 1 }] }), /open it with read_source first/);
@@ -97,14 +119,14 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
     const n = Number(page.parts.find((p) => /share a birthday/.test(p)).match(/^\[(\d+)\]/)[1]);
     t = await call('save_notes', { article_id, keep: JSON.stringify([{ url, sentence: n, why: 'the chance for 23 people' }]) });
   }
-  assert.match(t, /STEP 3 OF 7: PLAN/);
+  assert.match(t, /STEP 3 OF 8: PLAN/);
   const kept = getArticle(article_id).facts[0];
   assert.match(await call('save_notes', { article_id, keep: [{ url: kept.url, sentence: sentencesOf(PAGES[kept.url]).find((x) => x.text === kept.quote).n }] }), /already kept as fact 1/);
   assert.match(t, /54 Category number 53/, 'the whole category list fits');
   t = await call('save_notes', { article_id, title: 'Birthday Paradox: Why Only 23 People Are Enough', focus_keyword: 'birthday paradox', meta_title: 'Birthday Paradox: Why 23 People Are Enough',
     meta_description: 'The birthday paradox says 23 people are enough for a shared birthday in half of all groups. See why, step by step, with the pairs counted for you.', slug: 'birthday-paradox-23-people',
     summary: 'In a group of 23 people a shared birthday is more likely than not. Here is why.', tags: ['math', 'probability', 'birthday'], category_id: 12, outline: ['What is the birthday paradox?', 'Why are 23 people enough?', 'How many pairs are there?'] });
-  assert.match(t, /STEP 4 OF 7: IMAGES/);
+  assert.match(t, /STEP 4 OF 8: IMAGES/);
   const found = JSON.parse(await call('find_images', { query: 'cake' })).images;
   for (const i of [0, 1]) {
     await call('fetch_image', { article_id, image_ref: found[i].image_ref });
@@ -112,31 +134,50 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
     assert.doesNotMatch(t, /"html"/);
   }
   t = await call('next_step', { article_id });
-  assert.match(t, /STEP 5 OF 7: WRITE/);
+  assert.match(t, /STEP 5 OF 8: WRITE/);
 
   // Another model takes over after a restart: nothing in memory, no id.
   await mcp.close();
   getArticle(article_id).topicLost = true;
   mcp = await connect();
   t = await call('next_step', {});
-  assert.ok(t.includes(article_id) && /STEP 5 OF 7/.test(t), t);
+  assert.ok(t.includes(article_id) && /STEP 5 OF 8/.test(t), t);
 
   t = await call('save_section', { article_id, section: '1', content: 'In 1987 there were 98765 people. [source 9]' });
   assert.match(t, /FIX NOW.*\[source 9\] doesn't exist.*98765/s);
-  await call('save_section', { article_id, section: 'intro', content: para('The birthday paradox sounds wrong: 23 people are enough. [source 1]') });
+  await call('save_section', { article_id, section: 'intro', content: para('The birthday paradox is a surprise of chance: 23 people are enough. [source 1]') });
   await call('save_section', { article_id, section: '1', content: `## What is it?\n\n${para('It is a **surprise** of chance. [source 2]')}\n\n[image 82]\n\n- one\n- two` });
-  await call('save_section', { article_id, section: '2', content: `<p>${para('A group of 23 is enough. [source 3] See [post 31: why light is fast].')}</p>` });
-  await call('save_section', { article_id, section: '3', content: para('There are many pairs. [source 4] Read [post 32] too.') });
+  assert.match(await call('save_section', { article_id, section: '2', content: 'Too short.' }), /./);
+  await call('save_section', { article_id, section: '2', content: `<p>${para('A group of 23 is enough. [source 3] The oldest cake weighed 4411 grams. See [post 31: why light is fast].', 40)}</p>` });
+  await call('save_notes', { article_id, terms: [{ term: 'birthday paradox', meaning: 'a surprise of chance' }], derived_numbers: [{ value: '4411', working: '23 people times 191.78 grams' }] });
+  await call('save_section', { article_id, section: '3', content: para('There are many pairs. [source 4] Read [post 32] too.', 39) });
   assert.match(await call('save_section', { article_id, section: '3', content: para('There are many pairs. [source 4]') }), /1 more link\(s\) to our own posts/);
-  await call('save_section', { article_id, section: '3', content: para('There are many pairs. [source 4] Read [post 32] too.') });
+  await call('save_section', { article_id, section: '3', content: para('There are many pairs. [source 4] Read [post 32] too.', 39) });
   t = await call('save_section', { article_id, section: 'faq', content: '### Is it a real paradox?\nNo, it only feels like one. [source 5]\n\n### Do leap years matter?\nVery little.' });
-  assert.match(t, /STEP 6 OF 7: POLISH/);
+  assert.match(t, /STEP 6 OF 8: POLISH/);
   assert.match(await call('save_article', { article_id }), /Not ready/);
   assert.match(await call('next_step', { article_id, show: 'section 1' }), /<strong>surprise<\/strong>/);
   t = await call('save_notes', { article_id, skills_used: ['humanizer', 'copywriting'] });
-  assert.match(t, /STEP 7 OF 7: SAVE/);
+  assert.match(t, /STEP 7 OF 8: REVIEW/);
+  assert.match(await call('save_article', { article_id }), /Not ready/, 'no saving without the review');
+  // A careless reader falls for the wrong statements and gets nowhere.
+  assert.match(await review(article_id, false), /can't do the review.*stronger model/s);
+  assert.equal(Object.values(getArticle(article_id).review.verdicts).filter((v) => v.answer === 'proved' && !v.lines.length).length, 0);
+  getArticle(article_id).review = null;
+  // A statement without proof has to go.
+  t = await review(article_id);
+  assert.match(t, /no proof on your pages.*The oldest cake weighed 4411 grams/s, t);
+  await call('save_section', { article_id, section: '2', content: `<p>${para('A group of 23 is enough. [source 3] See [post 31: why light is fast].', 40)}</p>` });
+  t = await review(article_id);
+  assert.match(t, /REVIEW FINISHED/, t);
   t = await call('save_article', { article_id });
   assert.match(t, /DRAFT SAVED: post 555/, t);
+  const file = t.match(/browser: (\/.*?\.html)/)[1];
+  assert.ok(file.startsWith(join(realpathSync(folder), 'fantasyarticles-reports')));
+  const page = readFileSync(file, 'utf8');
+  assert.match(page, /Passed every check|look at this first/);
+  assert.match(page, /#:~:text=/);
+  assert.doesNotMatch(page, /<script/i);
 
   const post = saved.at(-1);
   assert.match(post.content, /^<p>/);
@@ -207,4 +248,14 @@ test('the_company_s_own_site_is_an_original_source_about_that_company', () => {
   assert.equal(classFor('https://www.macrumors.com/x', about), 'other');
   assert.equal(classFor('https://www.tata.co.in/x', 'In 1868 the founder of Tata began, and later Tata grew.'), 'primary');
   assert.equal(classFor('https://www.computerhistory.org/x'), 'primary');
+});
+
+test('a_strange_slug_or_a_link_cannot_move_the_report', async () => {
+  const outside = mkdtempSync(join(tmpdir(), 'fa-out-'));
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'fa-in-')));
+  const w = createWorkFolder(null, { folders: [work] });
+  symlinkSync(join(outside, 'x.html'), join(work, 'a-check-report.html'));
+  writeFileSync(join(outside, 'x.html'), 'mine');
+  await assert.rejects(w.allow(join(work, 'a-check-report.html')), /outside_working_folder/);
+  assert.equal(readFileSync(join(outside, 'x.html'), 'utf8'), 'mine');
 });

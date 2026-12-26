@@ -270,7 +270,10 @@ The AI can't save an article until the server has checked it (`check_article`):
 - **Structure and style:** at least 3 sections, a Sources heading, an FAQ, links to 2 of our own posts once the
   site has posts, and no machine-sounding phrases ("delve", "rich tapestry" …).
 - **SEO fields:** `create_post` requires a summary, a meta description and 3 to 6 tags.
-- **Length and repeats:** at least 500 words, and no post with the same title already on the site.
+- **Length:** at least 1,500 words for explainers, history, biographies and guides, 1,000 for how-tos, lists and comparisons, 600 for news and fact checks. No post with the same title already on the site.
+- **Clear for beginners:** terms are explained where they first appear, explainers and guides have everyday examples, and nothing is said twice.
+- **The review (`review_article`):** every statement of the finished article is shown next to lines from the source pages, and a fresh reader says whether they prove it. The server checks the numbers itself and calculates simple sums. It also mixes in wrong statements: a reader who accepts one gets nothing counted, and a model that keeps failing can't finish the review. Then each part is read as a beginner, and unclear wording has to be rewritten.
+- **A report for you:** the server (not the writing AI) saves `fantasyarticles-reports/<article>-check-report.html` in the working folder. Open it in a browser: a green, yellow or red verdict in plain words, a 3-minute check that needs no knowledge of the subject, and every fact with a link that opens the source at the right line. It makes mistakes much less likely, not impossible: a source can be wrong itself.
 
 It returns a `verification_id`; `create_post` refuses anything without one, and any change to the article
 needs a new check. Pages that only show their text with JavaScript can't be checked: the AI must use another

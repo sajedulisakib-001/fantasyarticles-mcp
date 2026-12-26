@@ -68,7 +68,7 @@ export function newArticleId(mode, { effort, minSources, material = '', start = 
   const id = `art_${randomBytes(12).toString('base64url')}`;
   articles.set(id, { mode, targets: targetsFor({ effort, minSources }), material: String(material || '').slice(0, 25000),
     lookups: [], opened: new Set(), data: [], checks: 0, expires: Date.now() + ARTICLE_TTL,
-    start, notes: {}, facts: [], sections: {}, images: [], pages: new Map() });
+    start, notes: {}, facts: [], sections: {}, images: [], review: null, pages: new Map() });
   while (articles.size > MAX_ARTICLES) articles.delete(articles.keys().next().value);
   keep(id);
   return id;

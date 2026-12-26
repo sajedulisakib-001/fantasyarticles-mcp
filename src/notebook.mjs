@@ -1,12 +1,18 @@
 // The article's notebook: the server remembers the topic, quotes, sections and pictures, and gives the agent one small step at a
 // time. An agent with a small memory, or another model that takes over in the middle, only has to call next_step.
 import { z } from 'zod';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { articleHtml } from './html.mjs';
 import { creditFor, rememberCredit } from './images.mjs';
 import { fetchPage as defaultFetchPage, pageText } from './netguard.mjs';
-import { checkNumbers } from './numbers.mjs';
+import { countWords, depthNeeds, minSection, readerSentences } from './depth.mjs';
+import { MAX_FAILS, claimsOf, newReview, nextPage, pageLines, reviewState, takeAnswers } from './review.mjs';
+import { reportHtml, reportName, verdictOf } from './report.mjs';
+import { checkNumbers, soundWorkings } from './numbers.mjs';
 import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong } from './quality.mjs';
 import { LIMITS, RULES } from './rules.mjs';
@@ -27,7 +33,9 @@ const words = (html) => { const t = pageText(html); return t ? t.split(' ').leng
 const siteOf = (url) => new URL(url).hostname.replace(/^www\./, '');
 const text = (t, isError = false) => ({ ...(isError ? { isError } : {}), content: [{ type: 'text', text: cutBytes(t, CARD_MAX) }] });
 const fail = (t) => text(t, true);
-const STEPS = ['TOPIC', 'RESEARCH', 'PLAN', 'IMAGES', 'WRITE', 'POLISH', 'SAVE'];
+const STEPS = ['TOPIC', 'RESEARCH', 'PLAN', 'IMAGES', 'WRITE', 'POLISH', 'REVIEW', 'SAVE'];
+const LAST = STEPS.length;
+const REPORTS = 'fantasyarticles-reports';
 const PLAN_FIELDS = ['title', 'focus_keyword', 'meta_title', 'meta_description', 'slug', 'summary', 'category_id', 'tags'];
 
 /** The rules of one article type, from the playbook. */
@@ -53,7 +61,7 @@ const sectionKeys = (a) => Object.keys(a.sections).sort((x, y) => { const v = (k
 export function stepOf(a) {
   const n = a.notes;
   const need = [];
-  if (a.post_id) return { step: 8, need };
+  if (a.post_id) return { step: LAST + 1, need };
   if (!n.topic) need.push('topic');
   if (!n.article_type) need.push('article_type');
   if (!n.subject) need.push('subject');
@@ -77,8 +85,10 @@ export function stepOf(a) {
   const numbered = keys.filter((k) => /^\d+$/.test(k)).length;
   if (numbered < LIMITS.sections) need.push(`${LIMITS.sections - numbered} more numbered section(s)`);
   if (!['news', 'fact_check'].includes(n.article_type) && !keys.includes('faq')) need.push('section "faq"');
-  const total = keys.reduce((sum, k) => sum + words(a.sections[k].html), 0);
-  if (total < LIMITS.words) need.push(`${LIMITS.words - total} more words`);
+  const thin = keys.filter((k) => /^\d+$/.test(k) && words(a.sections[k].html) < minSection(n.article_type));
+  if (thin.length) need.push(`longer section(s) ${thin.map((k) => `"${k}" (${words(a.sections[k].html)} words)`).join(', ')}: at least ${minSection(n.article_type)} words each`);
+  if (!n.terms) need.push('terms (save_notes): every word a beginner may not know, with its meaning; [] when there is none');
+  need.push(...depthNeeds(rawHtml(a), { type: n.article_type, terms: n.terms }));
   const all = keys.map((k) => a.sections[k].html).join(' ');
   const own = new Set([...all.matchAll(/\[post (\d+)/gi)].map((m) => m[1])).size;
   if (own < LIMITS.internalLinks && !a.few_posts) need.push(`${LIMITS.internalLinks - own} more link(s) to our own posts with [post N] inside a sentence`);
@@ -87,7 +97,33 @@ export function stepOf(a) {
   for (const i of a.images.filter((x) => x.id !== featuredOf(a))) if (!new RegExp(`\\[image ${i.id}\\]`, 'i').test(all)) need.push(`[image ${i.id}] in the section it belongs to`);
   if (need.length) return { step: 5, need };
   if (!(n.skills_used || []).some((s) => skillName(s) === 'humanizer')) return { step: 6, need: ['humanizer in skills_used, after you really ran it on the sections'] };
-  return { step: 7, need };
+  const r2 = reviewNeeds(a);
+  if (r2.length) return { step: 7, need: r2 };
+  return { step: LAST, need };
+}
+
+/** The article's own text for the review: the sections with their headings, or the text sent to check_article. */
+const rawHtml = (a) => (Object.keys(a.sections).length ? sectionKeys(a).map((k) => `${a.sections[k].heading ? `<h2>${esc(a.sections[k].heading)}</h2>\n` : ''}${a.sections[k].html}`).join('\n') : a.draft || '');
+/** The parts a beginner reads one by one: [{ name, html }]. */
+const partsOf = (a) => rawHtml(a).split(/(?=<h2\b)/i).map((html) => ({ name: pageText(html.match(/<h2\b[^>]*>([\s\S]*?)<\/h2>/i)?.[1] || '') || 'intro', html }))
+  .filter((p) => !/^(sources|references)$/i.test(p.name) && countWords(p.html) > 12);
+const mark = (html) => createHash('sha256').update(pageText(html)).digest('hex').slice(0, 16);
+const READS = 3; // after this many readings of one part the wording is accepted
+const toRead = (a) => partsOf(a).filter((p) => a.review?.read[p.name]?.done !== mark(p.html) && (a.review?.read[p.name]?.times || 0) < READS);
+const waiting = (a) => partsOf(a).filter((p) => a.review?.read[p.name]?.unclear?.length && a.review.read[p.name].seen === mark(p.html));
+
+/** What the review still needs. Empty when every statement has proof and every part is clear. */
+export function reviewNeeds(a) {
+  const need = [];
+  const { open, unproven } = reviewState(rawHtml(a), a.review);
+  if (open.length) need.push(`${open.length} statement(s) to compare with the sources (review_article)`);
+  if (unproven.length) need.push(`${unproven.length} statement(s) without proof to correct or delete`);
+  if (!open.length && !unproven.length) {
+    const unclear = waiting(a);
+    if (unclear.length) need.push(`clearer wording in: ${unclear.map((p) => `"${p.name}" (${a.review.read[p.name].unclear.join('; ')})`).join(', ')}`);
+    else if (toRead(a).length) need.push(`${toRead(a).length} part(s) to read as a beginner (review_article)`);
+  }
+  return need;
 }
 const featuredOf = (a) => String(a.notes.image_id ?? a.images[0]?.id ?? '');
 
@@ -95,7 +131,7 @@ const factLine = (f, a) => `${f.n}. [source ${sourcesOf(a).find((s) => s.url ===
 function head(id, a, step) {
   const n = a.notes;
   const keys = sectionKeys(a);
-  return [`ARTICLE ID: ${id} · ${step > 7 ? 'SAVED' : `STEP ${step} OF 7: ${STEPS[step - 1]}`}`,
+  return [`ARTICLE ID: ${id} · ${step > LAST ? 'SAVED' : `STEP ${step} OF ${LAST}: ${STEPS[step - 1]}`}`,
     'All your work is kept here. Lost the thread, or a new model? Call next_step with this id; never start again.',
     n.topic && `Topic: ${cut(n.topic, 160)}${n.angle ? ` · Angle: ${cut(n.angle, 160)}` : ''}`,
     n.article_type && `Type: ${n.article_type} · Subject: ${n.subject}`,
@@ -106,7 +142,7 @@ function head(id, a, step) {
 /**
  * @param {{client, siteUrl?, fetchPage?, remote?: boolean, report?: (client, langId) => Promise<string>, createPost: Function, workFolder?, note?: Function}} deps
  */
-export function registerNotebook(server, { client, siteUrl, fetchPage = defaultFetchPage, report, createPost, check = checkArticle }) {
+export function registerNotebook(server, { client, siteUrl, fetchPage = defaultFetchPage, report, createPost, workFolder, gate, check = checkArticle }) {
   const ids = { article_id: z.string().max(100).describe('The ARTICLE ID') };
   const lost = 'validation_failed: unknown article_id. Call next_step without an id to find the last article, or start_article for a new one.';
   const open = (id) => {
@@ -174,8 +210,8 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     } else if (step === 3) {
       out.push(missing, 'Use the copywriting skill. save_notes:');
       out.push('- focus_keyword: the 2 to 5 words a reader would type. Its words must be in title, meta_title, meta_description, slug and the first 100 words.');
-      out.push('- title 50 to 65 characters, true, no clickbait; meta_title 25 to 60; meta_description 120 to 160; slug like "why-time-slows-down"; summary 1 to 2 sentences (at least 40 characters); 3 to 6 tags; category_id.');
-      out.push('- outline: the questions of your 3 to 6 sections, in order.');
+      out.push('- terms: the words a beginner may not know, each with its meaning in plain words: [{term, meaning}].\n- title 50 to 65 characters, true, no clickbait; meta_title 25 to 60; meta_description 120 to 160; slug like "why-time-slows-down"; summary 1 to 2 sentences (at least 40 characters); 3 to 6 tags; category_id.');
+      out.push('- outline: the questions of your sections, in order: 6 to 8 for an explainer, history, biography or guide (1,500 words), 4 to 6 for the others. Start with what the thing is, then why, how, and what it means for the reader.');
       out.push(`Categories: ${cut(await quietly(categoryLines, 'could not be read: use list_categories'), 1500)}`);
       out.push('Your facts:', ...a.facts.map((f) => cut(`${f.n}. ${f.quote}`, 110)));
     } else if (step === 4) {
@@ -184,8 +220,8 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       if (a.images.length) out.push(...a.images.map((i) => `Have: [image ${i.id}] ${cut(i.alt, 120)}`));
     } else if (step === 5) {
       out.push(missing, `Title: ${a.notes.title} · Focus keyword: ${a.notes.focus_keyword}${a.notes.outline ? ` · Outline: ${cut(a.notes.outline.join(' | '), 400)}` : ''}`);
-      out.push('Write ONE section, save_section, then the next. Sections: "intro" (no heading: a surprising fact, then the direct answer, with the keyword in the first 100 words), "1", "2", "3" … (heading = the reader\'s question; 120 to 250 words each), "faq" (3 to 5 questions as ### headings with short answers). The Sources list and all links are made for you.');
-      out.push('Cite with [source N] after the sentence, each source once per paragraph. Put [image N] on its own line. Link 2 of our posts with [post N]. Say facts in your own words: a sentence copied from a page is refused. Use only numbers from your facts; for one you calculated, first save_notes derived_numbers. Plain words, short paragraphs, no "delve", "testament to", "in today\'s world".');
+      out.push('Write ONE section, save_section, then the next. Sections: "intro" (no heading: a surprising fact, then the direct answer, with the keyword in the first 100 words), "1", "2", "3" … (heading = the reader\'s question; 180 to 280 words each: answer first, then why, then an everyday example), "faq" (3 to 5 questions as ### headings with short answers). The Sources list and all links are made for you.');
+      out.push('Cite with [source N] after the sentence, each source once per paragraph. Put [image N] on its own line. Link 2 of our posts with [post N]. Say facts in your own words: a sentence copied from a page is refused. Use only numbers from your facts; for one you calculated, first save_notes derived_numbers. Write for someone who knows nothing about this: explain each term where it first appears, and never repeat a point. Plain words, short paragraphs, no "delve", "testament to", "in today\'s world".');
       if (SUBJECT_RULES[a.notes.subject]) out.push(SUBJECT_RULES[a.notes.subject]);
       out.push(`Images: ${a.images.map((i) => `[image ${i.id}]${i.id === featuredOf(a) ? ' (featured, not in the text)' : ''} ${cut(i.alt, 50)}`).join(' | ')}`);
       out.push(`Our posts: ${cut(await quietly(() => ownPosts(a), 'use list_posts'), 480)}`);
@@ -195,9 +231,17 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       out.push(missing, 'Open the humanizer skill\'s SKILL.md. Then for each section: next_step show "section 1" gives its text; rewrite what sounds machine-made, without changing facts, numbers or [marks]; save_section again with the same section name.');
       out.push(`Sections: ${sectionKeys(a).join(', ')}. When all are done: save_notes skills_used ["humanizer", "copywriting", …], only the skills you really used.`);
     } else if (step === 7) {
+      out.push(missing);
+      const { open: left, unproven } = reviewState(rawHtml(a), a.review);
+      if (!left.length && unproven.length) {
+        out.push('These statements have no proof on your pages. For each: correct it, delete it, or keep a sentence that proves it (read_source, save_notes keep). Then save_section again, and review_article.');
+        for (const c of unproven) { const l = `- ${partsOf(a).find((p) => claimsOf(p.html, a.review.ownSite).some((x) => x.id === c.id))?.name || 'text'}: "${cut(c.text, 220)}"${a.review.verdicts[c.id].why ? ` (${a.review.verdicts[c.id].why})` : ''}`; if (Buffer.byteLength(`${out.join('\n')}${l}`) > CARD_MAX - 60) break; out.push(l); }
+      } else if (!left.length && waiting(a).length) out.push('A beginner did not understand the words in brackets. Explain them in that section with simpler words or an example, save_section, then review_article.');
+      else out.push('Now the article is checked by a fresh reader. If your app can start a subagent, give it only this task: "Call review_article with this article_id and follow it until it says finished." Otherwise do it yourself: call review_article, and forget what you meant to say.');
+    } else if (step === LAST) {
       out.push(`Call save_article with this article_id. It puts the article together, checks everything and saves the draft. If it lists errors, fix only those (save_section, save_notes) and call it again.${a.checks ? ` Checks so far: ${a.checks}.` : ''}`);
     } else {
-      out.push(`The draft is saved as post ${a.post_id}. Tell the user its id and title, the sources, the images and the skills you used, and that they publish it in the admin. If you have create_social_image, offer a picture for Facebook and Instagram. ${RULES.reportOnly.text}`);
+      out.push(`The draft is saved as post ${a.post_id}.${a.report ? ` CHECK REPORT for the user: ${a.report.verdict}. Give them this file to open in a browser: ${a.report.path}. Say only this verdict, never your own opinion of the quality.` : ''} Tell the user its id and title, the sources, the images and the skills you used, and that they publish it in the admin. If you have create_social_image, offer a picture for Facebook and Instagram. ${RULES.reportOnly.text}`);
     }
     return out.filter(Boolean).join('\n');
   }
@@ -242,6 +286,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       required_skills_installed: z.array(z.string().max(100)).max(20).optional(), skills_used: z.array(z.string().max(100)).max(20).optional(),
       title: short(255), focus_keyword: short(80, 2), meta_title: short(255), meta_description: short(500), slug: short(255),
       summary: short(1000, 40), category_id: z.number().int().positive().optional(), tags: z.array(z.string().min(1).max(50)).min(LIMITS.tagsMin).max(LIMITS.tagsMax).optional(),
+      terms: z.array(z.object({ term: z.string().min(2).max(60), meaning: z.string().min(5).max(300) })).max(20).optional().describe('Words a beginner may not know; each must be explained where it first appears'),
       outline: z.array(z.string().max(200)).max(12).optional(), image_id: z.number().int().positive().optional().describe('The featured image, when it is not the first one'),
       derived_numbers: z.array(z.object({ value: z.string().min(1).max(60), working: z.string().min(3).max(300) })).max(30).optional().describe('Numbers you calculated, with the working from kept numbers'),
     },
@@ -252,6 +297,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     const before = stepOf(a).step;
     const said = [];
     const problems = [];
+    if (sentences?.length) for (const [k, v] of Object.entries(a.review?.verdicts || {})) if (v.answer === 'no') delete a.review.verdicts[k]; // new proof: look again
     if (drop?.length) a.facts = a.facts.filter((f) => !drop.includes(f.n));
     for (const k of sentences || []) {
       if (!wasOpened(a, k.url)) { problems.push(`${k.url}: open it with read_source first.`); continue; }
@@ -270,7 +316,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     const { step, need } = stepOf(a);
     const top = [...said, ...problems.map((p) => `NOT KEPT: ${p}`)].join('\n') || 'Nothing to save: send at least one field.';
     if (step !== before) return text(`${cut(said.join(' · '), 300)}\n\n${await card(id)}`);
-    return text(`${top}\nSTEP ${step} OF 7: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.` : 'Call next_step.'}`, !said.length && problems.length > 0);
+    return text(`${top}\nSTEP ${step} OF ${LAST}: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.` : 'Call next_step.'}`, !said.length && problems.length > 0);
   });
 
   server.registerTool('save_section', {
@@ -303,12 +349,13 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     const plain = pageText(withoutExamples(html, a.notes.subject).replace(/\[(?:source|image|post) \d+[^\]]*\]/gi, ' '));
     const numbers = checkNumbers(`${title}. ${plain}`, { pages: [...pages, ...a.data], material: a.material, derived: a.notes.derived_numbers });
     if (numbers.unknown.length) fix.push(`these numbers are on none of your kept pages: ${numbers.unknown.slice(0, 12).join(', ')} (use a number from your facts, remove it, or save_notes derived_numbers with the working)`);
+    const before = stepOf(a).step;
     a.sections[key] = { heading: title, html };
     keep(id);
     const { step, need } = stepOf(a);
     const done = `Section "${key}" saved (${words(html)} words).`;
     if (fix.length) return text(`${done}\nFIX NOW and save it again: ${fix.join('; ')}.`);
-    return text(step === 5 ? `${done} No problems.\nSTILL NEEDED: ${need.join('; ')}. Write the next one now.` : `${done} No problems.\n\n${await card(id)}`);
+    return text(step === 5 && before <= 5 ? `${done} No problems.\nSTILL NEEDED: ${need.join('; ')}. Write the next one now.` : `${done} No problems.\n\n${await card(id)}`);
   });
 
   /** The whole article from the notebook: sections, pictures, links and the Sources list. */
@@ -326,6 +373,112 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     return { content: `${html}\n<h2>Sources</h2>\n<ul>\n${list}\n</ul>`, problems };
   }
 
+  /** Writes the owner's report into the working folder and remembers its verdict. */
+  async function writeReport(a, { score } = {}) {
+    if (!workFolder) return null;
+    const { claims, open: left, unproven } = reviewState(rawHtml(a), a.review);
+    const count = (x) => claims.filter((c) => a.review.verdicts[c.id]?.answer === x).length;
+    const verdict = verdictOf({ proved: count('proved'), explains: count('explains'), unproven: unproven.length, open: left.length, review: a.review, subject: a.notes.subject, locked: a.review.locked });
+    const [first] = await workFolder.folders();
+    const dir = await workFolder.allow(first ? join(first, REPORTS) : join(await workFolder.imagesFolder(), REPORTS));
+    await mkdir(dir, { recursive: true });
+    const path = await workFolder.allow(join(dir, reportName(a.notes.slug))); // also refuses a link that leads out of the folder
+    await writeFile(path, reportHtml({ title: a.notes.title, postId: a.post_id, claims, verdicts: a.review.verdicts, verdict, review: a.review, score, words: countWords(rawHtml(a)), sources: sourcesOf(a).length,
+      date: new Date().toLocaleDateString('sv-SE'), images: a.images.map((i) => ({ alt: i.alt, src: i.html?.match(/src="([^"]+)"/)?.[1]?.replace(/&amp;/g, '&') || '' })) }));
+    a.report = { path, verdict: `${verdict.colour.toUpperCase()}: ${verdict.title}` };
+    return a.report;
+  }
+
+  server.registerTool('review_article', {
+    title: 'Check the article as a fresh reader',
+    description: 'Compares every statement of the finished article with the source pages, a few at a time, then reads each part as a beginner. Without answers it gives the next page; send the answers and it gives the one after. '
+      + 'Some statements are wrong on purpose, to test the reader.',
+    inputSchema: { ...ids,
+      answers: z.array(z.object({ n: z.number().int().min(1), answer: z.enum(['proved', 'explains', 'no']), line: z.string().max(10).optional().describe('The letter(s) of the line that says it, e.g. "b"') })).max(12).optional(),
+      unclear: z.array(z.string().max(120)).max(10).optional().describe('Beginner page: words or sentences you did not understand; [] when all is clear'),
+      short_answer: z.string().max(400).optional().describe('Beginner page: the main point of this part in one sentence of your own') },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  }, async ({ article_id: id, answers, unclear, short_answer: summary }) => {
+    const a = open(id);
+    if (!a) return fail(lost);
+    if (a.post_id) return text(`Already saved as post ${a.post_id}.`);
+    if (Object.keys(a.sections).length && stepOf(a).step < 7) return fail(`Not ready for the review.\n${await card(id)}`);
+    if (!rawHtml(a)) return fail('There is no text to review yet.');
+    a.review ||= newReview();
+    const rv = a.review;
+    if (siteUrl) rv.ownSite = new URL(siteUrl).host.replace(/^www\./, '');
+    // Links to our own posts used to need a source: look at those again.
+    for (const c of claimsOf(rawHtml(a), rv.ownSite)) if (c.own && rv.verdicts[c.id]?.answer === 'no' && !rv.verdicts[c.id].own) delete rv.verdicts[c.id];
+    const out = [];
+    if (answers?.length) {
+      const r = takeAnswers(rv, answers);
+      out.push(r.message);
+      if (r.trapped && rv.fails % MAX_FAILS === 0) {
+        rv.locked = true;
+        await writeReport(a).catch(() => null);
+        keep(id);
+        return fail(`${r.message}\nThis happened ${rv.fails} times, so this model can't do the review. Stop, and tell the user: "The checking AI is too weak for this article. Please choose a stronger model, then say: continue the review." Nothing is lost.`);
+      }
+      if (r.ok) rv.locked = false;
+    }
+    const part = rv.reading && partsOf(a).find((p) => p.name === rv.reading);
+    if (part && (unclear || summary)) {
+      const same = new Set(pageText(part.html).toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) || []);
+      const said = (String(summary || '').toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) || []).filter((w) => same.has(w));
+      if (!unclear?.length && new Set(said).size < 3) out.push('Read it again: short_answer must say in one sentence what this part explains.');
+      else {
+        const seen = mark(part.html);
+        const old = rv.read[part.name] || { times: 0 };
+        const real = (unclear || []).map((u) => cut(u, 80)).filter((u) => pageText(part.html).toLowerCase().includes(u.toLowerCase().replace(/…$/, '').slice(0, 30)));
+        rv.read[part.name] = { times: old.times + 1, seen, unclear: real, done: real.length ? undefined : seen };
+        rv.reading = null;
+        out.push(real.length ? `Noted: ${real.join('; ')}.` : 'Clear.');
+      }
+    }
+    const { open: left, unproven } = reviewState(rawHtml(a), rv);
+    if (left.length) {
+      const texts = (await Promise.all((sourcesOf(a).length ? sourcesOf(a).map((s) => s.url) : [...a.opened_urls || []]).map(async (url) => ({ url, text: await quietly(() => pageOf(a, url), null) })))).filter((p) => p.text);
+      const sources = sourcesOf(a);
+      const batch = nextPage(rawHtml(a), rv, texts, { facts: a.facts.map((f) => ({ ...f, source: sources.find((s) => s.url === f.url)?.n })), derived: soundWorkings(a.notes.derived_numbers || a.draft_numbers || [], { pages: [...texts.map((p) => p.text), ...a.data], material: a.material }) });
+      keep(id);
+      out.push(`REVIEW, ${left.length} statement(s) left. Under each statement are lines from the source pages. Judge only by these lines, not by what you know. At least one statement of most pages is wrong on purpose.`,
+        'answer "proved" + line (one letter, or two such as "a,c" when both are needed): the lines say the same, with the same numbers and names. "explains": no fact, only an explanation, example, advice or link, and it makes sense. "no": the lines don\'t say it, or something is different.',
+        ...pageLines(batch), `Send: review_article with article_id "${id}" and answers [{n, answer, line}] for all ${batch.length}.`);
+      return text(out.join('\n'));
+    }
+    if (!unproven.length && !waiting(a).length) {
+      const [next] = toRead(a);
+      if (next) {
+        rv.reading = next.name;
+        keep(id);
+        out.push(`BEGINNER, ${toRead(a).length} part(s) left. You are 14 and know nothing about this subject. Read this part:`, `--- ${next.name} ---`, cutBytes(readerSentences(next.html).join(' '), 2700), '---',
+          `Send: review_article with article_id "${id}", unclear [the words or sentences you can't follow from this text alone, copied exactly; [] if none] and short_answer (what it explains, in one sentence).`);
+        return text(out.join('\n'));
+      }
+    }
+    keep(id);
+    if (reviewNeeds(a).length) return text(`${out.join('\n')}\n${Object.keys(a.sections).length ? await card(id) : `Fix the text, then check_article again: ${unproven.map((c) => `"${cut(c.text, 200)}"`).join('; ') || waiting(a).map((p) => `${p.name}: ${rv.read[p.name].unclear.join('; ')}`).join('; ')}`}`);
+    return text(`${out.join('\n')}\nREVIEW FINISHED: every statement has proof and every part is clear. ${Object.keys(a.sections).length ? 'Call save_article.' : 'Call check_article again with exactly the same content.'}`);
+  });
+
+  // An article sent whole (check_article) goes through the same length rules and the same review.
+  if (gate) {
+    gate.check = async (input) => {
+      const a = open(input.article_id);
+      if (!a || input.post_id) return { errors: [] };
+      a.draft = articleHtml(input.content);
+      a.opened_urls = [...new Set((input.sources || []).map((s) => s.url))];
+      a.draft_numbers = input.derived_numbers;
+      a.facts = a.facts.length ? a.facts : (input.sources || []).map((s, i) => ({ n: i + 1, url: s.url, quote: s.quote }));
+      a.notes = { ...a.notes, title: input.title, subject: input.subject, article_type: input.article_type, slug: input.seo?.slug };
+      keep(input.article_id);
+      const errors = depthNeeds(a.draft, { type: input.article_type }).map((n) => `For a beginner this article still needs: ${n}.`);
+      const need = errors.length ? [] : reviewNeeds(a);
+      if (need.length) errors.push(`REVIEW: ${need.join('; ')}. Call review_article with this article_id and follow it until it says finished; then check_article again.`);
+      return { errors, report: errors.length ? null : await writeReport(a).catch(() => null) };
+    };
+  }
+
   server.registerTool('save_article', {
     title: 'Check and save the article',
     description: 'The last step: puts the sections of the notebook together, runs the full article check and, when it passes, saves the draft on the site. You send nothing but the id. If something is wrong it says what to fix.',
@@ -335,7 +488,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     const a = open(id);
     if (!a) return fail(lost);
     if (a.post_id) return text(`Already saved as post ${a.post_id}. ${await card(id)}`);
-    if (stepOf(a).step < 7) return fail(`Not ready.\n${await card(id)}`);
+    if (stepOf(a).step < LAST) return fail(`Not ready.\n${await card(id)}`);
     const n = a.notes;
     const { content, problems } = await build(a);
     if (problems.length) return fail(`Not saved. Fix first: ${problems.join('; ')}.`);
@@ -357,6 +510,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     const answer = saved.content[0].text;
     if (saved.isError) return text(answer, true);
     a.post_id = JSON.parse(answer).id;
+    await writeReport(a, { score: r.quality.total }).catch(() => null);
     keep(id);
     return text(`DRAFT SAVED: post ${a.post_id}, "${n.title}", ${r.quality.total} of 100 points.\n${await card(id)}`);
   });
