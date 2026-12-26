@@ -11,7 +11,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 
 - at least 5 sources from 4 different sites open, and each contains the exact sentence you quote from it (videos and
   social posts don't count, and only one encyclopaedia page does);
-- you opened every one of them with `read_source`, after at least 6 lookups of 3 kinds with the research tools;
+- you opened every one of them with `read_source`, after at least 6 lookups of 2 kinds with the research tools;
 - every number and date is on one of your source pages, in `market_data`, in the user's own material, or worked out
   from those in `derived_numbers`;
 - history, science, space, maths, health and nature articles, and biographies, have a primary or scholarly source;
@@ -33,7 +33,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 `create_post` also requires a summary, a meta description (50–200 characters) and 3 to 6 tags.
 
 **Effort.** The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as
-much as possible, start with effort "maximum" or min_sources. Maximum means 8 sources from 6 sites and 10 lookups of 4 kinds.
+much as possible, start with effort "maximum" or min_sources. Maximum means 8 sources from 6 sites and 10 lookups of 3 kinds.
 
 Changing the article after the check means checking again. Don't try to get around this: fix what it reports.
 
@@ -111,10 +111,12 @@ Install no optional skill without the user's yes.
 For anything recent, search the last 7 days first, then month by month, with the month and year in the search words, in English and in the languages of the countries concerned.
 What you remember is older than today's news. `research` has two news sources for this: `current_events` and `tech_news` (set `days`).
 
-- **Search in more than one place.** Use your own web search, and the `research` tool: `wikipedia` for the overview and its
-  references, `openalex`, `crossref`, `arxiv` and `pubmed` for papers, `openlibrary` and `internet_archive` for books and old
-  newspapers, `news` for current reports. Ask several different questions, also ones that could prove you wrong.
-  `market_data` gives dated exchange rates and economic figures.
+- **Search the whole internet, for every article.** Your own web search comes first, with several different questions, also ones that could
+  prove you wrong. Then `news_search` (recent reports, sorted by country) and `research` (papers, books, archives, news feeds).
+  Never start with Wikipedia: use it only to find names and dates. For recent events it doesn't count at all. `market_data` gives dated
+  exchange rates and economic figures.
+- **Only trusted sources.** The server checks every website you open: known organisations and newspapers count, sites without an editor or
+  with a bad reputation are refused, and a little-known site doesn't count toward the number of sources.
 - Ask the user before anything that costs money, every time. (`web_search` in the research tool uses the user's own paid key.)
 - Never scrape a search engine or get around a bot check. If a page can't be read, use another source.
 - Use at least 5 independent, reliable sources from 4 different sites. Prefer primary ones: studies, official data,

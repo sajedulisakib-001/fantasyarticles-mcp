@@ -259,8 +259,14 @@ The AI can't save an article until the server has checked it (`check_article`):
   or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) are taken from your computer, or from the MCP's copy when one is missing.
   The AI must list the skills it used, including the humanizer on the final draft.
-- **Real research:** the AI must look things up in several kinds of places (trends, encyclopaedia, papers, books, archives,
-  news, data) with the server's research tools, and open every page it cites. The server keeps the receipts.
+- **The whole internet, for every article:** the AI's own web search comes first, then `news_search` (recent reports from news organisations,
+  sorted by country) and `research` (papers, books, archives, data). Wikipedia is never the starting point and doesn't count for recent events.
+  Every cited page has to be opened. The server keeps the receipts.
+- **Only trusted websites:** the server checks each one: known organisations and newspapers count; for others it asks Wikipedia how many of its
+  articles cite the site and, when nobody does, a public register how old the address is (only the website's name is sent). Blogs, social media
+  and sites known for false reports are refused; little-known sites don't count toward the number of sources.
+- **No country forgotten:** for recent events all over the world, the AI also has to search the regions where nothing was found, and write about
+  each country with a report or say why it is left out. The check report lists them.
 - **Real numbers:** every number and date must be on a source page, or be worked out from one with the working shown.
 - **Quality score:** 0 to 100, at least 70 to pass.
 - **Article type rules:** history and biography articles need real dates and a primary or scholarly source; news and fact

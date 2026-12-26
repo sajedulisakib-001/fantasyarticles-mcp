@@ -18,8 +18,11 @@ import { classFor, countingSources, isStrong } from './quality.mjs';
 import { LIMITS, RULES } from './rules.mjs';
 import { getArticle, keep, latestArticle, receiptsOf, wasOpened } from './session.mjs';
 import { cutBytes } from './small.mjs';
+import { isTimely, isWorldwide } from './newsSearch.mjs';
+import { countriesIn } from './countries.mjs';
+import { quietRegions } from './research.mjs';
 import { sectionHtml } from './smallHtml.mjs';
-import { sentencesOf } from './sentences.mjs';
+import { isClean, sentencesOf } from './sentences.mjs';
 import { installedSkills, skillName, skillsLine } from './skills.mjs';
 import { ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { STRONG_SUBJECTS, STRONG_TYPES, checkArticle, datesIn, withoutExamples } from './verify.mjs';
@@ -49,10 +52,21 @@ const SUBJECT_RULES = {
   law_politics: 'Stay neutral: official sources first, both sides, no predictions.',
 };
 
+const words3 = (a) => ({ topic: a.notes.topic, angle: a.notes.angle, info: a.start?.info, type: a.notes.article_type });
+/** Is it about what happened lately? Is it about the whole world? */
+const newsOf = (a) => isTimely(words3(a));
+const worldOf = (a) => newsOf(a) && isWorldwide(words3(a));
+/** Countries with a report that the article neither names nor leaves out with a reason. */
+const forgotten = (a) => {
+  if (!worldOf(a) || !a.sweep) return [];
+  const named = new Set(countriesIn(pageText(rawHtml(a))).map((c) => c.name));
+  const out = new Set((a.notes.left_out || []).flatMap((x) => countriesIn(`in ${x.country}`).map((c) => c.name)));
+  return Object.keys(a.sweep.countries).filter((c) => !named.has(c) && !out.has(c));
+};
 const sourcesOf = (a) => { // one entry for each page, numbered in the order it was first used
   const about = [a.notes.topic, a.notes.angle, ...a.facts.map((f) => f.quote)].join('\n');
   const out = [];
-  for (const f of a.facts) if (!out.some((s) => s.url === f.url)) out.push({ n: out.length + 1, url: f.url, site: siteOf(f.url), class: classFor(f.url, about) });
+  for (const f of a.facts) if (!out.some((s) => s.url === f.url)) out.push({ n: out.length + 1, url: f.url, site: siteOf(f.url), class: classFor(f.url, about), trust: f.trust });
   return out;
 };
 const sectionKeys = (a) => Object.keys(a.sections).sort((x, y) => { const v = (k) => (k === 'intro' ? 0 : k === 'faq' ? 99 : Number(k)); return v(x) - v(y); });
@@ -67,9 +81,16 @@ export function stepOf(a) {
   if (!n.subject) need.push('subject');
   if (need.length) return { step: 1, need };
   const r = receiptsOf(a);
-  const counting = countingSources(sourcesOf(a));
+  const counting = countingSources(sourcesOf(a).filter((s) => !s.trust || s.trust.level === 'trusted' || isStrong(s.class)));
   const sites = new Set(counting.map((s) => s.site)).size;
   if (counting.length < a.targets.sources) need.push(`quotes from ${a.targets.sources - counting.length} more good source(s) (videos and social posts don't count, and only one encyclopaedia page does)`);
+  if (worldOf(a)) {
+    if (!a.sweep) need.push('news_search with 3 to 6 wordings, to see every country with a report');
+    else {
+      const quiet = quietRegions(a.sweep, n.regions_searched);
+      if (quiet.length) need.push(`your own web search for ${quiet.join(', ')} (then save_notes regions_searched)`);
+    }
+  }
   if (sites < a.targets.sites) need.push(`${a.targets.sites - sites} more different website(s)`);
   if ((STRONG_SUBJECTS.includes(n.subject) || STRONG_TYPES.includes(n.article_type)) && !counting.some((s) => isStrong(s.class))) need.push('a quote from an official or scholarly source: the website of the company or organisation the article is about, a .gov or .edu page, a museum, an archive, or a paper (research with openalex, crossref, pubmed, internet_archive). None of the pages kept so far counts as one: open a different website');
   if (r.lookups < a.targets.lookups) need.push(`${a.targets.lookups - r.lookups} more lookup(s) with find_trends or research, each a new question`);
@@ -86,7 +107,9 @@ export function stepOf(a) {
   const thin = keys.filter((k) => /^\d+$/.test(k) && words(a.sections[k].html) < minSection(n.article_type));
   if (thin.length) need.push(`longer section(s) ${thin.map((k) => `"${k}" (${words(a.sections[k].html)} words)`).join(', ')}: at least ${minSection(n.article_type)} words each`);
   if (!n.terms) need.push('terms (save_notes): every word a beginner may not know, with its meaning; [] when there is none');
-  need.push(...depthNeeds(rawHtml(a), { type: n.article_type, terms: n.terms }));
+  need.push(...depthNeeds(rawHtml(a), { type: n.article_type, terms: n.terms, wide: worldOf(a) }));
+  const gone = forgotten(a);
+  if (gone.length) need.push(`these countries, for which news_search found reports: ${gone.map((c) => `${c} ("${cut(a.sweep.countries[c][0].title, 60)}")`).slice(0, 6).join(', ')}${gone.length > 6 ? ` and ${gone.length - 6} more` : ''}. Write about them, or save_notes left_out [{country, why}] when the report is about something else`);
   const all = keys.map((k) => a.sections[k].html).join(' ');
   const own = new Set([...all.matchAll(/\[post (\d+)/gi)].map((m) => m[1])).size;
   if (own < LIMITS.internalLinks && !a.few_posts) need.push(`${LIMITS.internalLinks - own} more link(s) to our own posts with [post N] inside a sentence`);
@@ -140,7 +163,7 @@ function head(id, a, step) {
 /**
  * @param {{client, siteUrl?, fetchPage?, remote?: boolean, report?: (client, langId) => Promise<string>, createPost: Function, workFolder?, note?: Function}} deps
  */
-export function registerNotebook(server, { skillsOn = installedSkills, client, siteUrl, fetchPage = defaultFetchPage, report, createPost, workFolder, gate, check = checkArticle }) {
+export function registerNotebook(server, { skillsOn = installedSkills, client, siteUrl, fetchPage = defaultFetchPage, report, createPost, trust, workFolder, gate, check = checkArticle }) {
   const ids = { article_id: z.string().max(100).describe('The ARTICLE ID') };
   const lost = 'validation_failed: unknown article_id. Call next_step without an id to find the last article, or start_article for a new one.';
   const open = (id) => {
@@ -161,8 +184,14 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
   function doNow(id, a, step, need) {
     const n = a.notes;
     const say = (tool, args, more = '') => `DO NOW: call ${tool} with ${JSON.stringify({ article_id: id, ...args })}${more}. If you don't see the tool ${tool}, search your app's tools for "${tool}" first.`;
-    if (step === 1) return say('save_notes', { ...(n.topic ? {} : { topic: '…' }), ...(n.angle ? {} : { angle: 'what this article gives that others do not' }), article_type: 'explainer', subject: 'technology' }, ' (choose the right article_type and subject)');
-    if (step === 2) return a.opened.size > sourcesOf(a).length ? say('save_notes', { keep: [{ url: 'the page you read', sentence: 12, why: 'what it proves' }] }) : say('research', { query: '2 to 5 words', sources: ['wikipedia', 'openalex', 'crossref'] }, ', then read_source on a good page');
+    if (step === 1) return say('save_notes', { ...(n.topic ? {} : { topic: '…' }), ...(n.angle ? {} : { angle: 'what this article gives that others do not' }), article_type: newsOf(a) ? 'news' : 'explainer', subject: 'technology' }, ' (choose the right article_type and subject)');
+    if (step === 2) {
+      if (a.opened.size > sourcesOf(a).length + 1 && !a.facts.length) return say('save_notes', { keep: [{ url: 'the page you read', sentence: 12, why: 'what it proves' }] });
+      const about = cut(n.topic, 80);
+      if (newsOf(a) && !a.sweep) return say('news_search', { queries: ['2 or 3 words for the event', 'the same in other words', 'a third wording'] });
+      const quiet = worldOf(a) ? quietRegions(a.sweep, n.regions_searched)[0] : null;
+      return `DO NOW: search with your app's own web search (WebSearch): "${about}${quiet ? ` ${quiet}` : ''}${newsOf(a) ? ` ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : ''}", then read_source with article_id "${id}" on the best trusted result.${quiet ? ` Afterwards save_notes regions_searched [{"region":"${quiet}","found":"what you found, or nothing"}].` : ''} No web search in your app? Use ${newsOf(a) ? 'news_search' : 'research'} with other words.`;
+    }
     if (step === 3) return say('save_notes', Object.fromEntries(need.filter((f) => /^[a-z_]+$/.test(f)).map((f) => [f, f === 'tags' ? ['…', '…', '…'] : f === 'category_id' ? 0 : '…'])));
     if (step === 4) return 'DO NOW: call find_images with {"query":"1 to 3 words"}, then fetch_image, then upload_image.';
     if (step === 5) { const key = ['intro', '1', '2', '3', '4', '5', '6', 'faq'].find((k) => !a.sections[k]) || '1'; return say('save_section', { section: key, ...(/^\d$/.test(key) ? { heading: n.outline?.[Number(key) - 1] || '…?' } : {}), content: '…' }); }
@@ -214,9 +243,13 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       out.push(`${RULES.religion.text} ${RULES.workingFolder.text}`);
     } else if (step === 2) {
       out.push(missing);
-      out.push('Repeat until nothing is needed: a) research (2 to 5 words; try wikipedia, openalex, crossref, pubmed, news …) or your own web search; b) read_source on one good page, with find for the fact you need; '
-        + 'c) at once save_notes keep [{url, sentence, why}] with the numbers of the 1 to 3 sentences you will use. Then forget the page.');
-      out.push('Prefer official bodies, universities, papers and established news. Keep at least 2 sentences with concrete numbers: the article may only use numbers from kept pages. A page that can\'t be read: take another, never a way around.');
+      const now = new Date();
+      const month = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+      out.push(newsOf(a)
+        ? `This is about recent events. Wikipedia does not count. Search the whole internet: 1) YOUR OWN WEB SEARCH, with "${month}" and the months before in the words, for each country, also in its language; 2) news_search for reports by country; 3) read_source on the report itself.`
+        : 'Search the whole internet: 1) YOUR OWN WEB SEARCH first, several different questions; 2) research for papers, books and archives, news_search for what is new; 3) read_source on the page itself. Never start with Wikipedia: use it only to find names and dates.');
+      out.push('After each page, at once: save_notes keep [{url, sentence, why}] with the numbers of the 1 to 3 sentences you will use. Then forget the page.');
+      out.push('Only trusted sources: official bodies, the organisation itself, universities, papers, established newspapers. The server checks every website: a refused one can\'t be used, a little-known one doesn\'t count. Keep at least 2 sentences with concrete numbers. A page that can\'t be read: take another, never a way around.');
       out.push(`Rules of this type: ${typeRules(a.notes.article_type)}`);
       if (a.facts.length) out.push('Kept so far:', ...a.facts.slice(-6).map((f) => cut(factLine(f, a), 170)));
     } else if (step === 3) {
@@ -306,6 +339,8 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       title: short(255), focus_keyword: short(80, 2), meta_title: short(255), meta_description: short(500), slug: short(255),
       summary: short(1000, 40), category_id: z.number().int().positive().optional(), tags: z.array(z.string().min(1).max(50)).min(LIMITS.tagsMin).max(LIMITS.tagsMax).optional(),
       terms: z.array(z.object({ term: z.string().min(2).max(60), meaning: z.string().min(5).max(300) })).max(20).optional().describe('Words a beginner may not know; each must be explained where it first appears'),
+      regions_searched: z.array(z.object({ region: z.string().max(40), found: z.string().max(300) })).max(12).optional().describe('Parts of the world you searched yourself, and what you found'),
+      left_out: z.array(z.object({ country: z.string().max(60), why: z.string().min(8).max(200) })).max(60).optional().describe('Countries with a report that doesn\'t belong in this article, and why'),
       outline: z.array(z.string().max(200)).max(12).optional(), image_id: z.number().int().positive().optional().describe('The featured image, when it is not the first one'),
       derived_numbers: z.array(z.object({ value: z.string().min(1).max(60), working: z.string().min(3).max(300) })).max(30).optional().describe('Numbers you calculated, with the working from kept numbers'),
     },
@@ -326,11 +361,13 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       if (s.text.length < 20) { problems.push(`Sentence ${k.sentence} is too short to prove anything: take another.`); continue; }
       const twin = a.facts.find((f) => f.url === k.url && f.quote === s.text);
       if (twin) { problems.push(`already kept as fact ${twin.n}; saving it again changes nothing.`); continue; }
-      const fact = { n: Math.max(0, ...a.facts.map((f) => f.n)) + 1, url: k.url, quote: s.text, why: k.why };
+      const reputation = trust ? await trust(k.url).catch(() => null) : null;
+      if (reputation?.level === 'refused' && !isStrong(classFor(k.url, `${a.notes.topic} ${s.text}`))) { problems.push(`${siteOf(k.url)} is not a trusted source (${reputation.why}): find the fact elsewhere.`); continue; }
+      const fact = { ...(reputation ? { trust: reputation } : {}), n: Math.max(0, ...a.facts.map((f) => f.n)) + 1, url: k.url, quote: s.text, why: k.why };
       a.facts.push(fact);
-      said.push(`Kept as fact ${fact.n}: "${cut(s.text, 160)}"`);
+      said.push(`Kept as fact ${fact.n}: "${cut(s.text, 160)}"${isClean(s.text) ? '' : ' (it has menu text in it: take a cleaner sentence of this page if there is one)'}`);
     }
-    for (const [k, v] of Object.entries(fields)) if (v !== undefined) { a.notes[k] = v; said.push(`${k} saved`); }
+    for (const [k, v] of Object.entries(fields)) if (v !== undefined) { a.notes[k] = ['regions_searched', 'left_out'].includes(k) ? [...(a.notes[k] || []), ...v] : v; said.push(`${k} saved`); }
     keep(id);
     const { step, need } = stepOf(a);
     const top = [...said, ...problems.map((p) => `NOT KEPT: ${p}`)].join('\n') || 'Nothing to save: send at least one field.';
@@ -388,7 +425,7 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const posts = new Map();
     for (const [, n] of html.matchAll(/\[post (\d+)[^\]]*\]/gi)) if (!posts.has(n)) posts.set(n, await quietly(() => client.get(`/posts/${n}`), null));
     html = html.replace(/\[post (\d+)[:\s]*([^\]]*)\]/gi, (m, n, label) => { const p = posts.get(n); if (!p?.url) { problems.push(`[post ${n}] was not found`); return ''; } return `<a href="${esc(p.url)}">${esc(label.trim() || p.title)}</a>`; });
-    const list = sources.map((s) => `<li><a href="${esc(s.url)}">${esc(s.site)}</a>: “${esc(cut(a.facts.find((f) => f.url === s.url).quote, 160))}”</li>`).join('\n');
+    const list = sources.map((s) => { const clean = a.facts.find((f) => f.url === s.url && isClean(f.quote)); return `<li><a href="${esc(s.url)}">${esc(s.site)}</a>${clean ? `: “${esc(cut(clean.quote, 160))}”` : ''}</li>`; }).join('\n');
     return { content: `${html}\n<h2>Sources</h2>\n<ul>\n${list}\n</ul>`, problems };
   }
 
@@ -402,7 +439,8 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const dir = await workFolder.allow(first ? join(first, REPORTS) : join(await workFolder.imagesFolder(), REPORTS));
     await mkdir(dir, { recursive: true });
     const path = await workFolder.allow(join(dir, reportName(a.notes.slug))); // also refuses a link that leads out of the folder
-    await writeFile(path, reportHtml({ title: a.notes.title, postId: a.post_id, claims, verdicts: a.review.verdicts, verdict, review: a.review, score, words: countWords(rawHtml(a)), sources: sourcesOf(a).length,
+    await writeFile(path, reportHtml({ title: a.notes.title, postId: a.post_id, claims, verdicts: a.review.verdicts, verdict, review: a.review, score, words: countWords(rawHtml(a)), sources: sourcesOf(a).length, sites: sourcesOf(a).map((x) => ({ site: x.site, url: x.url, why: isStrong(x.class) && x.trust?.level !== 'trusted' ? 'the organisation\'s own site or an official one' : x.trust?.why, level: isStrong(x.class) ? 'trusted' : x.trust?.level })),
+      coverage: worldOf(a) && a.sweep ? { countries: Object.keys(a.sweep.countries), leftOut: a.notes.left_out || [], regions: a.notes.regions_searched || [] } : null,
       date: new Date().toLocaleDateString('sv-SE'), images: a.images.map((i) => ({ alt: i.alt, src: i.html?.match(/src="([^"]+)"/)?.[1]?.replace(/&amp;/g, '&') || '' })) }));
     a.report = { path, verdict: `${verdict.colour.toUpperCase()}: ${verdict.title}` };
     return a.report;
@@ -517,7 +555,7 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const input = { article_id: id, title: n.title, article_type: n.article_type, subject: n.subject, content, seo, image_id,
       images_checked: shown.map((i) => ({ image_id: Number(i.id), shows: `${i.alt}${i.caption ? `. ${i.caption}` : ''}` })), sources: a.facts.map((f) => ({ url: f.url, quote: f.quote })),
       derived_numbers: n.derived_numbers, skills_used: (n.skills_used || []).map((name) => ({ name })) };
-    const r = await check(input, { client, siteUrl, fetchPage });
+    const r = await check(input, { client, siteUrl, fetchPage, trust });
     keep(id);
     if (!r.passed) {
       const bad = r.sources.filter((s) => s.status !== 'verified').slice(0, 5).map((s) => `- ${s.url}: ${cut(s.reason, 200)}`);

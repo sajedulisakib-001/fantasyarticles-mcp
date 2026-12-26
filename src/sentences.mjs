@@ -27,6 +27,9 @@ export function sentencesOf(page) {
 }
 
 const bytes = (t) => Buffer.byteLength(t); // Bangla letters take 3 bytes: apps cut answers by bytes
+/** Is this a clean sentence, without pieces of the page's menu, date line or share buttons? */
+export const isClean = (t) => /^["“‘'(\[]?[\p{Lu}\p{Lo}\p{N}]/u.test(t) && /[.!?।…]["”’)\]]*$/.test(t)
+  && !/\b(?:subscribe|newsletter|min(?:ute)?s? (?:read|de lectura)|image source|getty images|advertisement|ad lite|sign in|log ?in|cookies?|story continues|facebook|whatsapp|\d+ comments?|published \d|updated \d|share this|read more)\b/i.test(t);
 const line = (s) => `[${s.n}] ${s.text}`;
 /** Sentences as numbered lines, up to a size. */
 export function linesFrom(list, max) {

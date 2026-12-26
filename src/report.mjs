@@ -25,7 +25,7 @@ export function verdictOf({ proved, explains, unproven, open, review, subject, l
 }
 
 /** The whole report as a page that needs nothing from the internet. */
-export function reportHtml({ title, postId, claims, verdicts, verdict, review, images, score, words, sources, date }) {
+export function reportHtml({ title, postId, claims, verdicts, verdict, review, images, score, words, sources, date, sites = [], coverage = null }) {
   const colour = { green: '#157347', yellow: '#9a6700', red: '#b42318' }[verdict.colour];
   const rows = claims.map((c) => ({ ...c, v: verdicts[c.id] || { answer: 'open', lines: [] } }));
   const proof = (l) => `<div class="p">“${esc(l.text)}” ${deepLink(l) ? `<a href="${esc(deepLink(l))}" target="_blank" rel="noopener noreferrer">see it on ${esc(host(l.url))}</a>` : `<span>${esc(host(l.url))}</span>`}</div>`;
@@ -46,6 +46,8 @@ img{max-width:220px;height:auto;margin:6px 10px 6px 0}a{color:#1a4fd6}@media(pre
 <h2>Your 3-minute check (you don't need to know the subject)</h2><ol><li>Click these links. The browser opens the source at the right line. Does it say the same as the article?${samples.map((r) => `<div class="r">${esc(r.text)}${r.v.lines.slice(0, 1).map(proof).join('')}</div>`).join('')}</li>
 <li>Look at the pictures. Do they show what the article is about?<br>${images.map((i) => `<img src="${esc(i.src)}" alt="${esc(i.alt)}">`).join('')}</li>
 <li>Read the article once. If you don't understand a sentence, your readers won't either: tell the AI "explain this sentence more simply".</li></ol>
+${sites.length ? `<h2>Where the facts come from</h2><ul>${sites.map((x) => `<li><a href="${esc(/^https?:/.test(x.url) ? x.url : '#')}" target="_blank" rel="noopener noreferrer">${esc(x.site)}</a>: ${x.level === 'weak' ? '<b>little known</b>, ' : ''}${esc(x.why || 'trust not checked')}</li>`).join('')}</ul>` : ''}
+${coverage ? `<h2>Which countries were covered</h2><p>Reports were found for: ${esc(coverage.countries.join(', ') || 'no country')}.</p>${coverage.leftOut.length ? `<ul>${coverage.leftOut.map((x) => `<li>Left out: ${esc(x.country)} (${esc(x.why)})</li>`).join('')}</ul>` : ''}${coverage.regions.length ? `<ul>${coverage.regions.map((x) => `<li>Searched separately: ${esc(x.region)}: ${esc(x.found)}</li>`).join('')}</ul>` : ''}<p>Nobody can prove that nothing was missed: some attacks are never reported.</p>` : ''}
 <h2>What this check can't promise</h2><p>A source can be wrong itself, and an explanation can be right but clumsy. This check makes mistakes much less likely; it does not make them impossible.</p>
 ${others.length ? `<h2>Sentences without a source line</h2>${others.map((r) => `<div class="r"><b>${esc(label[r.v.answer] || r.v.answer)}:</b> ${esc(r.text)}</div>`).join('')}` : ''}
 <h2>Every fact and its proof</h2>${facts.map((r) => `<div class="r">${esc(r.text)}${r.v.lines.map(proof).join('')}</div>`).join('')}

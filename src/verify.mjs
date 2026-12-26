@@ -145,7 +145,7 @@ export function withoutExamples(content, subject) {
  * @param {{title, content, image_id?, sources, skills_used?, required_skills_installed?, derived_numbers?}} input
  * @param {{client, siteUrl?, fetchPage?}} deps
  */
-export async function checkArticle(input, { client, siteUrl, fetchPage = defaultFetchPage }) {
+export async function checkArticle(input, { client, siteUrl, fetchPage = defaultFetchPage, trust = null }) {
   const errors = [];
   const warnings = [];
   const content = articleHtml(input.content);
@@ -186,7 +186,12 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     errors.push(`${failed.length} source quote(s) not verified: fix them, or remove them together with the claims they were meant to support (see sources).`);
   }
   for (const s of verified) s.class = classFor(s.final_url || s.url, text);
-  const counting = countingSources(verified);
+  if (trust) await Promise.all(verified.map(async (s) => { s.trust = await trust(s.final_url || s.url).catch(() => null); if (s.trust && isStrong(s.class)) s.trust = { level: 'trusted', why: s.trust.level === 'trusted' ? s.trust.why : 'the organisation\'s own site' }; }));
+  const refused = verified.filter((s) => s.trust?.level === 'refused');
+  if (refused.length) errors.push(`Not trusted: ${refused.map((s) => `${s.site} (${s.trust.why})`).join('; ')}. Find these facts on another website.`);
+  const weak = verified.filter((s) => s.trust?.level === 'weak');
+  if (weak.length) warnings.push(`Little-known sites, which don't count toward the number of sources: ${weak.map((s) => `${s.site} (${s.trust.why})`).join('; ')}. Confirm their facts with a known one.`);
+  const counting = countingSources(verified.filter((s) => !s.trust || s.trust.level === 'trusted'));
   const sites = new Set(counting.map((s) => s.site));
   if (counting.length < targets.sources) {
     errors.push(`Only ${counting.length} source(s) count; at least ${targets.sources} sources are needed whose pages open and contain the quoted text`

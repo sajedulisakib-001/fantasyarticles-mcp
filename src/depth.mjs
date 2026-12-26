@@ -3,7 +3,7 @@ import { pageText } from './netguard.mjs';
 
 const LONG = ['explainer', 'history', 'biography', 'guide'];
 const SHORT = ['news', 'fact_check'];
-export const minWords = (type) => (LONG.includes(type) ? 1500 : SHORT.includes(type) ? 600 : 1000);
+export const minWords = (type, { wide = false } = {}) => (wide || LONG.includes(type) ? 1500 : SHORT.includes(type) ? 600 : 1000);
 export const minSection = (type) => (SHORT.includes(type) ? 80 : 150);
 const EXAMPLE = /\b(?:for example|for instance|imagine|suppose|think of|picture (?:a|an|the|your)|say you|as if|it is like|it's like|works like|just like)\b|যেমন|ধরুন|ধরা যাক|উদাহরণ|কল্পনা করুন|মনে করুন/gi;
 const KNOWN_SCRIPT = /[a-z\u0980-\u09ff]/i;
@@ -48,10 +48,10 @@ export function unexplained(html, terms = []) {
 }
 
 /** What is still missing for a beginner, as short sentences. */
-export function depthNeeds(html, { type, terms } = {}) {
+export function depthNeeds(html, { type, terms, wide } = {}) {
   const need = [];
   const words = countWords(String(html).replace(/<h2\b[^>]*>\s*sources[\s\S]*$/i, ''));
-  if (words < minWords(type)) need.push(`${minWords(type) - words} more words (this type needs ${minWords(type)}): explain more, with reasons and examples, never filler`);
+  if (words < minWords(type, { wide })) need.push(`${minWords(type, { wide }) - words} more words (this article needs ${minWords(type, { wide })}): explain more, with reasons and examples, never filler`);
   if (['explainer', 'guide'].includes(type) && KNOWN_SCRIPT.test(pageText(String(html)))) {
     const n = (pageText(String(html)).match(EXAMPLE) || []).length;
     if (n < 2) need.push(`${2 - n} more everyday example(s) ("for example", "imagine", "think of …")`);
