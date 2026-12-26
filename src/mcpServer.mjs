@@ -14,6 +14,7 @@ import { isPlugin, pluginSetupCommand } from './env.mjs';
 import { isSmall, smallTools } from './small.mjs';
 import { latestArticle } from './session.mjs';
 import { registerNotebook } from './notebook.mjs';
+import { trustOf } from './trust.mjs';
 import { createWorkFolder } from './workFolder.mjs';
 import { VERSION, MCP_FOLDER, UPDATE_RULE } from './update.mjs';
 
@@ -75,11 +76,11 @@ export function createMcpServer({ siteUrl, token, manualDir, remote = false, fol
   ignoreEmptyOptions(server, remote ? null : latestArticle);
   const workFolder = createWorkFolder(server, { folders, saveDir: manualDir });
   const gate = {}; // the notebook fills it: a new article is only accepted after the review
-  const { createPost } = registerTools(server, client, { manualDir, remote, siteUrl, workFolder, gate });
-  registerResearch(server, { fetchPage, remote });
+  const { createPost } = registerTools(server, client, { manualDir, remote, siteUrl, workFolder, gate, trust: trustOf });
+  registerResearch(server, { fetchPage, remote, trust: trustOf });
   registerImageTools(server, { remote, workFolder });
   registerSocial(server, client, { siteUrl });
-  const notebook = registerNotebook(server, { client, siteUrl, createPost, report: reportSummary, gate, ...(remote ? {} : { workFolder }) });
+  const notebook = registerNotebook(server, { client, siteUrl, createPost, report: reportSummary, gate, trust: trustOf, ...(remote ? {} : { workFolder }) });
   registerPlaybook(server, { client, remote, workFolder, notebook });
   return server;
 }

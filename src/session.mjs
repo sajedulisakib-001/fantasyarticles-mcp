@@ -119,3 +119,16 @@ export function receiptsOf(a) {
   return { lookups: a.lookups.length, kinds: [...new Set(a.lookups.map((l) => l.kind))], queries: new Set(a.lookups.map((l) => l.query)).size,
     pages_opened: a.opened.size };
 }
+
+/** Reports by country that news_search found for this article. */
+export function recordSweep(id, items) {
+  const a = getArticle(id);
+  if (!a) return { countries: {} };
+  a.sweep ||= { countries: {} };
+  for (const i of items) for (const c of i.countries) {
+    const l = (a.sweep.countries[c] ||= []);
+    if (l.length < 5 && !l.some((x) => x.url === i.url)) l.push({ title: i.title, url: i.url, date: i.date });
+  }
+  keep(id);
+  return a.sweep;
+}

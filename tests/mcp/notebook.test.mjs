@@ -272,7 +272,7 @@ test('an_agent_that_asks_again_and_again_is_stopped_with_the_next_call', async (
   assert.match(t, /still needed: article_type; subject\)/, 'the topic of the user is already kept');
   assert.match(t, /DO NOW: call save_notes with \{"article_id":"art_/);
   t = await call('save_notes', { article_id, article_type: 'news', subject: 'technology' });
-  assert.match(t, /STEP 2 OF 8.*DO NOW: call research with/s);
+  assert.match(t, /STEP 2 OF 8.*Wikipedia does not count.*DO NOW: call news_search with/s);
   assert.ok(Buffer.byteLength(t) <= 4096);
 });
 

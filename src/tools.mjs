@@ -106,7 +106,7 @@ async function checkLocalImage(filePath) {
  *   remote: the app connects over the network (HTTP mode): no tool reads or writes files on this computer;
  *   CSVs are returned as text instead.
  */
-export function registerTools(server, client, { manualDir = join(homedir(), 'Downloads'), remote = false, gate, workFolder = createWorkFolder(server, { saveDir: manualDir }), imagesFetch = fetch, fetchPage = guardedFetchPage, siteUrl } = {}) {
+export function registerTools(server, client, { manualDir = join(homedir(), 'Downloads'), remote = false, gate, trust, workFolder = createWorkFolder(server, { saveDir: manualDir }), imagesFetch = fetch, fetchPage = guardedFetchPage, siteUrl } = {}) {
   const postKeys = Object.keys(postFields);
 
   /** The body to save: cleaned content plus the image credit (caption and a line under the article). */
@@ -244,7 +244,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, safe(async (a) => {
-    const r = await checkArticle(a, { client, siteUrl, fetchPage });
+    const r = await checkArticle(a, { client, siteUrl, fetchPage, trust });
     const { errors: more, report } = r.passed && gate?.check ? await gate.check(a) : { errors: [] };
     if (!more.length) return ok(report ? { ...r, check_report: { ...report, note: 'Give the user this file and this verdict; the server wrote it.' } } : r);
     const { verification_id: _, ...rest } = r;
