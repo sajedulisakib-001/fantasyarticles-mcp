@@ -73,7 +73,7 @@ test('paid_search_needs_a_key_and_the_users_yes', async () => {
 test('read_source_opens_pages_and_finds_text', async () => {
   const id = newArticleId('article_of_the_day');
   const page = await call(mcp, 'read_source', { article_id: id, url: 'https://m.example/press' });
-  assert.equal(page.d.next_offset, 8000);
+  assert.ok(page.d.next_offset > 0 && page.d.text.length <= 3300, 'one small part at a time');
   assert.match((await call(mcp, 'read_source', { article_id: id, url: 'https://m.example/press', find: 'mainz' })).d.parts[0], /1440 in Mainz/);
   for (const u of ['https://js-only.example/', 'https://blocked.example/']) assert.ok((await call(mcp, 'read_source', { article_id: id, url: u })).error, u);
   assert.equal(receiptsOf(getArticle(id)).pages_opened, 1, 'unreadable pages leave no receipt');

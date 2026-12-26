@@ -8,7 +8,7 @@ import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
 import { creditFor, imageInfo, imageByUrl } from './images.mjs';
 import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
 import { checkNumbers } from './numbers.mjs';
-import { sourceClass, countingSources, isStrong, qualityScore } from './quality.mjs';
+import { classFor, countingSources, isStrong, qualityScore } from './quality.mjs';
 import { missingRequiredSkills, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
 import { subjectChecks } from './subjects.mjs';
@@ -75,6 +75,21 @@ function similarTitle(a, b) {
   return both / (x.size + y.size - both) >= 0.8;
 }
 
+/** The sentence of a page that shares the most words with a quote that is not on it, or null when nothing is close. */
+export function closestSentence(page, quote) {
+  const words = (t) => new Set(normalizeText(t).match(/[\p{L}\p{N}]{3,}/gu) || []);
+  const wanted = words(quote);
+  let best = null;
+  let most = 0.5; // half of the quote's words, or it is another sentence
+  for (const s of String(page).split(/(?<=[.!?])\s+|\n+/)) {
+    if (s.length < QUOTE_MIN || s.length > 500) continue;
+    const have = words(s);
+    const share = [...wanted].filter((w) => have.has(w)).length / (wanted.size || 1);
+    if (share > most) { most = share; best = s.trim(); }
+  }
+  return best;
+}
+
 async function checkSource(src, { fetchPage, ownSite }) {
   const out = { url: src.url, status: 'failed', reason: '' };
   let site;
@@ -91,14 +106,22 @@ async function checkSource(src, { fetchPage, ownSite }) {
   const page = await fetchPage(src.url);
   if (!page.ok) return { ...out, reason: page.reason || 'the page could not be opened' };
   if (!normalizeText(page.text).includes(quote)) {
-    return { ...out, reason: 'the quote was not found on the page: copy a sentence exactly as it appears (pages that only load text with JavaScript cannot be checked; use another source)' };
+    const near = closestSentence(page.text, src.quote);
+    return { ...out, reason: (page.text.length < 200
+      ? 'the quote was not found on the page, which shows almost no text without JavaScript: use another source. '
+      : `the page opened and was read (${page.text.length} characters), but your quote is not on it. The website is not the problem, so changing to other websites won't help: copy one whole sentence exactly as it stands there, with nothing left out, joined or reworded. `)
+      + (near ? 'The closest sentence there is in closest_on_page: quote it only if it says what your article says.' : 'Nothing on the page is close to it: never write a quote from memory or from a summary. Open the page with read_source (find jumps to a word) and copy from there, or drop this source and its claims.'),
+    ...(near ? { closest_on_page: near } : {}) };
   }
-  return { url: src.url, status: 'verified', site, class: sourceClass(page.finalUrl || src.url), final_url: page.finalUrl };
+  return { url: src.url, status: 'verified', site, class: classFor(page.finalUrl || src.url), final_url: page.finalUrl };
 }
 
 /** Subjects and types where at least one source must be primary or scholarly. */
-const STRONG_SUBJECTS = ['history', 'science', 'space', 'mathematics', 'health', 'environment_nature'];
-const STRONG_TYPES = ['history', 'biography'];
+export const STRONG_SUBJECTS = ['history', 'science', 'space', 'mathematics', 'health', 'environment_nature'];
+export const STRONG_TYPES = ['history', 'biography'];
+
+/** The different years and older dates in a text: a history or biography needs some. */
+export const datesIn = (text) => new Set([...(text.match(YEAR) || []), ...(text.match(OLD_DATE) || []).map((d) => d.toLowerCase())]);
 
 /** The article's text without its Sources list (addresses and titles there are not claims). */
 const claimsText = (content) => pageText(content.replace(/<h2\b[^>]*>\s*(?:<[^>]+>)*\s*(?:sources|references)\b[\s\S]*?<\/h2>[\s\S]*?(?=<h2\b|$)/i, ''));
@@ -133,6 +156,11 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   if (!article) errors.push('Unknown article_id: call start_article first, follow its checklist, and pass the ARTICLE ID it gives you.');
   const targets = article?.targets || targetsFor();
 
+  // Markdown instead of HTML: headings, lists and links would all be missed below, and shown as raw signs on the site.
+  if (/^\s{0,3}#{1,6}\s+\S/m.test(content) || /\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)/.test(content)) {
+    errors.push('The content is Markdown. Send HTML: <h2>, <h3>, <p>, <ul><li>, <table> and <a href="…">, without the title. Until then headings, links and images can\'t be found, so fix this first: some errors below come from it.');
+  }
+
   // Sources: open each page and find each quote (a page may be given more than once, with different quotes).
   const pages = new Map();
   const cachedFetch = (url) => {
@@ -140,17 +168,28 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     return pages.get(url);
   };
   const sources = await Promise.all((input.sources || []).map((s) => checkSource(s, { fetchPage: cachedFetch, ownSite })));
+  // A real sentence credited to the wrong page.
+  await Promise.all(sources.map(async (s, i) => {
+    const quote = normalizeText(input.sources[i].quote || '');
+    if (s.status === 'verified' || quote.length < QUOTE_MIN) return;
+    for (const other of input.sources) {
+      if (sameUrl(other.url, s.url) || !/^https?:/i.test(other.url)) continue;
+      const page = await cachedFetch(other.url);
+      if (page.ok && normalizeText(page.text).includes(quote)) { s.reason += ` This sentence is on ${other.url}, not here: never credit a page with another page's words.`; return; }
+    }
+  }));
   const verified = [];
   for (const s of sources) if (s.status === 'verified' && !verified.some((v) => v.url === s.url)) verified.push(s);
   const failed = sources.filter((s) => s.status !== 'verified');
   if (failed.length) {
     errors.push(`${failed.length} source quote(s) not verified: fix them, or remove them together with the claims they were meant to support (see sources).`);
   }
+  for (const s of verified) s.class = classFor(s.final_url || s.url, text);
   const counting = countingSources(verified);
   const sites = new Set(counting.map((s) => s.site));
   if (counting.length < targets.sources) {
     errors.push(`Only ${counting.length} source(s) count; at least ${targets.sources} sources are needed whose pages open and contain the quoted text`
-      + `${verified.length > counting.length ? ' (videos and social posts don\'t count, and only one encyclopaedia page does)' : ''}. Fix or replace the failed ones (see sources).`);
+      + `${verified.length > counting.length ? ' (videos and social posts don\'t count, and only one encyclopaedia page does)' : ''}. Fix or replace the failed ones (see sources). Wikipedia alone can never pass: only one of its pages counts.`);
   } else if (sites.size < targets.sites) {
     errors.push(`The verified sources come from ${sites.size} site(s); use at least ${targets.sites} different sites.`);
   }
@@ -258,7 +297,7 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   // Rules of the article type and sensitive subjects (playbook part "article_types").
   const type = input.article_type;
-  const years = new Set([...(text.match(YEAR) || []), ...(text.match(OLD_DATE) || []).map((d) => d.toLowerCase())]);
+  const years = datesIn(text);
   if ((type === 'history' || type === 'biography') && years.size < LIMITS.historyYears) {
     errors.push(`A ${type} article needs real dates: mention at least ${LIMITS.historyYears} different years, centuries or other dates (found ${years.size}). Add a short timeline.`);
   }
@@ -270,11 +309,16 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     if (newest && daysSince(newest) > 7) warnings.push(`Your newest source page is from ${newest}. Search the last 7 days again, by country and in the local languages, before you call this up to date.`);
   }
   // A photo's own title in its credit ("IMG 6313") is not a claim of the article.
-  const claims = used.reduce((t, i) => t.replaceAll(pageText(creditFor(i.id)?.line || '') || '\0', ' '), claimsText(withoutExamples(content, input.subject)));
+  // The title of one of our own posts, as the text of its link, isn't a claim of this article either.
+  const claimed = content.replace(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>[\s\S]*?<\/a>/gi, (link, href) => {
+    try { return ownSite && siteOf(new URL(href.replace(/&amp;/g, '&'), siteUrl).href) === ownSite ? ' ' : link; } catch { return link; }
+  });
+  const claims = used.reduce((t, i) => t.replaceAll(pageText(creditFor(i.id)?.line || '') || '\0', ' '), claimsText(withoutExamples(claimed, input.subject)));
   const numbers = checkNumbers(`${input.title}. ${claims}`, { pages: [...pageTexts, ...(article?.data || [])], material: article?.material, derived: input.derived_numbers });
   if (numbers.unknown.length) {
     errors.push(`These numbers or dates are on none of your source pages: ${numbers.unknown.slice(0, 20).join(', ')}. Correct them, cite the page that has them, `
-      + 'remove them, or, if you worked one out, list it in derived_numbers with the working.');
+      + 'remove them, or, if you worked one out, list it in derived_numbers with the working.'
+      + (failed.length ? ' Fix the failed sources first: some of these numbers may be on those pages, which count only once their quote is right.' : ''));
   }
   if (numbers.badDerived.length) errors.push(`derived_numbers must show the working from numbers on your sources: ${numbers.badDerived.join(', ')}.`);
   if (numbers.own.length) warnings.push(`These numbers are only in the user's own material: ${numbers.own.join(', ')}. Check them if you can, and say in the text that they are the user's.`);
@@ -344,7 +388,10 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     result.next_step = `Call ${input.post_id ? `update_post with id ${input.post_id}` : 'create_post'} with exactly this title and content, the same image_id and this verification_id`
       + `${input.post_id ? '' : ', plus summary, category_id (from list_categories), tags (3 to 6) and the same meta_description (the checked SEO fields are the ones saved)'}. Any change to the content needs a new check_article.`;
   } else {
-    result.next_step = 'Fix every error, then call check_article again with the corrected article.';
+    result.next_step = 'Fix every error, then call check_article again with the corrected article.'
+      + ((article?.checks || 0) >= 2 && failed.length ? ` This was check ${article.checks} and ${failed.length} source(s) still fail, so rewriting the text again won't help. Work from the sources: `
+        + '1. open each page with read_source and copy one sentence for each fact you need; 2. drop every claim, number and source that no opened page supports; 3. write the article again from those sentences only.' : '')
+      + ' Keep this topic: another topic is a new article and needs a new start_article and its own research.';
   }
   return result;
 }

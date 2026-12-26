@@ -130,6 +130,11 @@ export const RULES = {
     text: 'Publish on Facebook or Instagram only after the user saw exactly this picture and its caption and clearly said yes; ask again for every picture.',
     in: ['instructions', 'playbook/article-of-the-day.md'],
   },
+  workingFolder: {
+    text: 'Stay in the working folder: never open, list or search any other place on this device (home folder, Desktop, Documents, Downloads, other projects, browser or app data), with any tool or command. '
+      + 'The only exceptions are the installed skills you use and this MCP\'s own commands. If something outside is needed, ask the user to copy it into the working folder.',
+    in: ['instructions', 'playbook/article-of-the-day.md'],
+  },
   apiKey: {
     text: 'Never ask the user to paste their AI key into the chat.',
     in: ['instructions', 'playbook/setup.md', ...SETUP_FILES],

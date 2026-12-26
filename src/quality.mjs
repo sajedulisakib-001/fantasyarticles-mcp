@@ -7,7 +7,7 @@ const SCHOLARLY = ['doi.org', 'arxiv.org', 'ncbi.nlm.nih.gov', 'nature.com', 'sc
   'sagepub.com', 'royalsocietypublishing.org', 'ieee.org', 'acm.org', 'thelancet.com', 'nejm.org', 'bmj.com', 'biorxiv.org', 'medrxiv.org',
   'openalex.org', 'semanticscholar.org', 'aps.org', 'iop.org'];
 const PRIMARY = ['europa.eu', 'un.org', 'unesco.org', 'worldbank.org', 'imf.org', 'oecd.org', 'archive.org', 'gutenberg.org', 'si.edu', 'icrc.org',
-  'ecb.europa.eu', 'nobelprize.org', 'metmuseum.org', 'nhm.ac.uk', 'nationaltrust.org.uk', 'w3.org', 'ietf.org', 'iso.org'];
+  'ecb.europa.eu', 'nobelprize.org', 'metmuseum.org', 'computerhistory.org', 'nhm.ac.uk', 'nationaltrust.org.uk', 'w3.org', 'ietf.org', 'iso.org'];
 const NEWS = ['reuters.com', 'apnews.com', 'bbc.com', 'bbc.co.uk', 'theguardian.com', 'nytimes.com', 'washingtonpost.com', 'ft.com', 'economist.com',
   'bloomberg.com', 'wsj.com', 'aljazeera.com', 'npr.org', 'dw.com', 'france24.com', 'afp.com', 'cnn.com', 'cbsnews.com', 'nbcnews.com',
   'abcnews.go.com', 'thedailystar.net', 'prothomalo.com', 'thehindu.com', 'scmp.com', 'time.com', 'theatlantic.com', 'variety.com',
@@ -38,6 +38,20 @@ export function countingSources(verified) {
     if (c === 'video' || c === 'social') return false;
     return c !== 'reference' || ++reference === 1;
   });
+}
+
+/**
+ * The website of the company or organisation the text is about (apple.com for an article on Apple) is the original source for
+ * what it did and said. Its name must stand in the text as a name, inside sentences, so "history" or "space" don't make history.com official.
+ */
+export function classFor(url, about = '') {
+  const known = sourceClass(url);
+  if (known !== 'other') return known;
+  const labels = new URL(url).hostname.toLowerCase().replace(/^www\./, '').split('.');
+  const name = labels.length > 2 && labels.at(-2).length <= 3 && labels.at(-1).length === 2 ? labels.at(-3) : labels.at(-2);
+  if (!name || name.length < 3) return known;
+  const asName = [...String(about).matchAll(/(?<=[\p{Ll}\p{N},;:’'"”)]\s)\p{Lu}[\p{L}\p{N}]+/gu)].filter((m) => m[0].toLowerCase() === name).length;
+  return asName >= 2 ? 'primary' : known;
 }
 
 export const isStrong = (c) => c === 'primary' || c === 'scholarly';

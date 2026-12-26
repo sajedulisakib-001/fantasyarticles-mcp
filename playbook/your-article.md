@@ -57,7 +57,7 @@ follow its rules.
 Choose the skills for this article as the skills rules describe (`get_playbook` part `skills`, or `fantasyarticles://playbook/skills`). Then follow
 the article-of-the-day playbook from step 3 (Research) to the end: title, writing, the
 human-sounding edit, honest persuasion, image, the checklist gate, saving the post, sharing pieces
-and notes. Skip its topic-choice step: the user already chose.
+and notes. Skip its topic-choice step, unless the user left the topic to you.
 
 Keep the user's voice. Reuse their words and examples where they are good, and don't flatten
 their personality into generic text.

@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, realpathSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -14,20 +14,22 @@ import { registerTools } from '../../src/tools.mjs';
 import { registerImageTools } from '../../src/imageTools.mjs';
 import { imageInfo } from '../../src/images.mjs';
 import { newArticleId } from '../../src/session.mjs';
+import { createWorkFolder } from '../../src/workFolder.mjs';
 import { verified } from '../helpers/verified.mjs';
 
 const photo = await sharp({ create: { width: 2000, height: 1500, channels: 3, background: '#357' } }).jpeg().toBuffer();
 const openverse = async () => new Response(JSON.stringify({ results: [1, 2].map((n) => ({ title: `Reef ${n}`, url: `https://img.example/${n}.jpg`, creator: 'Ann', license: 'by-sa',
   license_version: '4.0', license_url: 'https://creativecommons.org/licenses/by-sa/4.0/', foreign_landing_url: `https://flickr.example/${n}`, filetype: 'jpg' })) }), { headers: { 'content-type': 'application/json' } });
 const fetchFile = async (url) => (url.endsWith('.jpg') ? { ok: true, data: photo, type: 'image/jpeg' } : { ok: false, reason: 'no' });
-const folder = mkdtempSync(join(tmpdir(), 'fa-work-'));
+const folder = realpathSync(mkdtempSync(join(tmpdir(), 'fa-work-')));
 const ID = newArticleId('article_of_the_day');
+const workFolder = createWorkFolder(null, { folders: [folder] });
 
 let lose = false; let site; let posted = []; let mcp; let offline; let remote; let nextId = 7000;
 const connect = async (siteUrl, isRemote = false) => {
   const server = new McpServer({ name: 't', version: '0' });
-  registerTools(server, createClient({ siteUrl, token: 'test-token-0123456789' }), { manualDir: folder, imagesFetch: openverse, remote: isRemote });
-  registerImageTools(server, { fetchFile, defaultDir: folder, remote: isRemote });
+  registerTools(server, createClient({ siteUrl, token: 'test-token-0123456789' }), { workFolder, manualDir: folder, imagesFetch: openverse, remote: isRemote });
+  registerImageTools(server, { fetchFile, workFolder, remote: isRemote });
   const [c, s] = InMemoryTransport.createLinkedPair();
   await server.connect(s);
   const client = new Client({ name: 't', version: '0' });
@@ -144,7 +146,7 @@ test('apps_that_send_empty_options_can_edit_an_image', async () => {
   const { createMcpServer } = await import('../../src/mcpServer.mjs');
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 't', version: '0' });
-  await createMcpServer({ siteUrl: 'http://127.0.0.1:9', token: 'test-token-0123456789', manualDir: folder }).connect(a);
+  await createMcpServer({ siteUrl: 'http://127.0.0.1:9', token: 'test-token-0123456789', manualDir: folder, folders: [folder] }).connect(a);
   await client.connect(b);
   const file = join(folder, 'own.jpg');
   writeFileSync(file, photo);
@@ -187,4 +189,22 @@ test('a_picture_the_site_cannot_download_is_sent_from_this_computer', async () =
     picky.closeAllConnections();
     await new Promise((r) => picky.close(r));
   }
+});
+
+test('the_image_folder_is_never_put_inside_itself', async () => {
+  const [ref] = await refs(mcp);
+  const seen = await call(mcp, 'fetch_image', { article_id: ID, image_ref: ref, folder: join(folder, 'fantasyarticles-images') });
+  assert.ok(seen.d.file_path.startsWith(join(folder, 'fantasyarticles-images', ID)), seen.d.file_path);
+});
+
+test('an_empty_search_of_one_source_points_to_all_sources', async () => {
+  const server = new McpServer({ name: 't', version: '0' });
+  registerTools(server, createClient({ siteUrl: 'http://127.0.0.1:1', token: 'test-token-0123456789' }), { manualDir: folder,
+    imagesFetch: async () => new Response('{"results":[],"collection":{"items":[]}}', { headers: { 'Content-Type': 'application/json' } }) });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const client = new Client({ name: 't', version: '0' });
+  await client.connect(c);
+  assert.match((await call(client, 'find_images', { query: 'relativity', source: 'nasa' })).d.next_step, /nasa alone.*without source/);
+  await client.close();
 });

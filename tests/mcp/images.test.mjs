@@ -150,7 +150,7 @@ test('local_file_needs_a_credit', async () => {
 
 test('remote_upload_is_image_ref_only', async () => {
   const tools = Object.fromEntries((await remoteMcp.listTools()).tools.map((t) => [t.name, t]));
-  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'caption', 'image_ref']);
+  assert.deepEqual(Object.keys(tools.upload_image.inputSchema.properties).sort(), ['alt', 'article_id', 'caption', 'image_ref']);
   const ref = json(await remoteMcp.callTool({ name: 'find_images', arguments: { query: 'octopus' } })).images[1].image_ref;
   const r = await remoteMcp.callTool({ name: 'upload_image', arguments: { image_ref: ref, alt: 'An old engraving of an octopus' } });
   assert.ok(!r.isError, text(r));

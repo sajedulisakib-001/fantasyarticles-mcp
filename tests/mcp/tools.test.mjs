@@ -12,6 +12,9 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClient } from '../../src/client.mjs';
 import { registerTools, TOOL_NAMES } from '../../src/tools.mjs';
 import { verified } from '../helpers/verified.mjs';
+import { createWorkFolder } from '../../src/workFolder.mjs';
+
+const EXPORTS = mkdtempSync(join(tmpdir(), 'mcp-exp-'));
 
 const fixture = (name) => fileURLToPath(new URL(`../fixtures/${name}`, import.meta.url));
 const TOKEN = 'test-token-0123456789abcdef0123456789';
@@ -38,7 +41,7 @@ before(async () => {
   siteUrl = `http://127.0.0.1:${site.address().port}`;
 
   const server = new McpServer({ name: 'test', version: '0.0.0' });
-  registerTools(server, createClient({ siteUrl, token: TOKEN }));
+  registerTools(server, createClient({ siteUrl, token: TOKEN }), { workFolder: createWorkFolder(null, { folders: [process.cwd(), EXPORTS] }) });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await server.connect(serverT);
   mcp = new Client({ name: 'test-client', version: '0.0.0' });
@@ -162,7 +165,7 @@ test('upload_needs_exactly_one_source', async () => {
 test('export_writes_file', async () => {
   const csv = '﻿"lang_id","title"\n1,"Hello, world"\n';
   nextResponse = { status: 200, json: { ok: true, data: { csv, rows: 1, warnings: ['w1'] } } };
-  const out = join(mkdtempSync(join(tmpdir(), 'mcp-exp-')), 'posts.csv');
+  const out = join(mkdtempSync(join(EXPORTS, 'exp-')), 'posts.csv');
   const r = await mcp.callTool({ name: 'export_posts_csv', arguments: { post_ids: [1], output_path: out } });
   assert.ok(!r.isError, text(r));
   assert.equal(readFileSync(out, 'utf8'), csv);
@@ -171,14 +174,14 @@ test('export_writes_file', async () => {
 });
 
 test('export_refuses_non_csv_path', async () => {
-  const out = join(mkdtempSync(join(tmpdir(), 'mcp-exp-')), 'evil.sh');
+  const out = join(mkdtempSync(join(EXPORTS, 'exp-')), 'evil.sh');
   const r = await mcp.callTool({ name: 'export_posts_csv', arguments: { post_ids: [1], output_path: out } });
   assert.equal(r.isError, true);
   assert.equal(existsSync(out), false);
 });
 
 test('export_refuses_overwrite', async () => {
-  const out = join(mkdtempSync(join(tmpdir(), 'mcp-exp-')), 'keep.csv');
+  const out = join(mkdtempSync(join(EXPORTS, 'exp-')), 'keep.csv');
   writeFileSync(out, 'original');
   nextResponse = { status: 200, json: { ok: true, data: { csv: 'new', rows: 1, warnings: [] } } };
   const r = await mcp.callTool({ name: 'export_posts_csv', arguments: { post_ids: [1], output_path: out } });

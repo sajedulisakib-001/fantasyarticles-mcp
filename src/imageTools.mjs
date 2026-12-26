@@ -1,17 +1,15 @@
 // fetch_image and edit_image: look at a licensed image, keep it in the agent's working folder, and edit it there.
 import { z } from 'zod';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
-import { isPlugin } from './env.mjs';
-import { MCP_FOLDER } from './update.mjs';
-import { homedir } from 'node:os';
+import { basename, isAbsolute, join } from 'node:path';
+import { IMAGES_FOLDER, createWorkFolder } from './workFolder.mjs';
 import { fetchImageFile } from './netguard.mjs';
 import { addWebImage, lookupImageRef, fileOrigin, rememberFile } from './images.mjs';
 import { readWebImage } from './webImage.mjs';
 import { editImage, previewOf } from './imageEdit.mjs';
 import { getArticle } from './session.mjs';
 
-export const IMAGES_FOLDER = 'fantasyarticles-images';
+export { IMAGES_FOLDER };
 const fail = (m) => ({ isError: true, content: [{ type: 'text', text: m }] });
 const reply = (d, preview) => ({ content: [{ type: 'text', text: JSON.stringify(d, null, 1) },
   ...(preview ? [{ type: 'image', data: preview.data.toString('base64'), mimeType: 'image/jpeg' }] : [])] });
@@ -33,15 +31,14 @@ async function saveNew(folder, name, ext, data) {
   throw new Error('Could not pick a new file name.');
 }
 
-export function registerImageTools(server, { remote = false, fetchFile = fetchImageFile, fetchPageHtml, defaultDir }) {
+export function registerImageTools(server, { remote = false, fetchFile = fetchImageFile, fetchPageHtml, workFolder = createWorkFolder(server) }) {
   const articleId = z.string().max(100).describe('The ARTICLE ID from start_article');
-  const folder = z.string().max(500).optional().describe('Absolute path of your working folder; the image goes into its fantasyarticles-images folder');
-  /** The article's image folder: in the agent's working folder, else where the server was started, else Downloads. */
-  const dirFor = (id, given) => {
+  const folder = z.string().max(500).optional().describe('Absolute path of a folder inside your working folder; the image goes into its fantasyarticles-images folder. Leave out for the working folder itself');
+  /** The article's image folder, always inside the working folder. */
+  const dirFor = async (id, given) => {
     if (given && !isAbsolute(given)) throw new Error('folder must be an absolute path.');
-    const cwd = process.cwd();
-    const base = given || (['/', homedir()].includes(cwd) || (isPlugin() && resolve(cwd) === resolve(MCP_FOLDER)) || /^[A-Z]:\\(Windows.*)?$/i.test(cwd) ? defaultDir || join(homedir(), 'Downloads') : cwd);
-    return join(base, IMAGES_FOLDER, id);
+    const base = given ? (basename(given) === IMAGES_FOLDER ? given : join(given, IMAGES_FOLDER)) : await workFolder.imagesFolder();
+    return workFolder.allow(join(base, id));
   };
 
   server.registerTool('use_web_image', {
@@ -99,7 +96,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
       if (preview) { img.width = preview.width; img.height = preview.height; }
       let path;
       if (!remote) {
-        path = await saveNew(dirFor(a.article_id, a.folder), img.credit.text.replace(/^"|".*$/g, ''), { 'image/png': 'png', 'image/webp': 'webp' }[got.type] || 'jpg', got.data);
+        path = await saveNew(await dirFor(a.article_id, a.folder), img.credit.text.replace(/^"|".*$/g, ''), { 'image/png': 'png', 'image/webp': 'webp' }[got.type] || 'jpg', got.data);
         img.file = path;
         rememberFile(got.data, { credit: img.credit, editedCredit: img.editedCredit, edited: false });
       }
@@ -139,12 +136,14 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     if (!getArticle(a.article_id)) return fail(NO_ARTICLE);
     if (!isAbsolute(a.file_path)) return fail('validation_failed: file_path must be an absolute path.');
     if (!/\.(jpe?g|png|webp)$/i.test(a.file_path)) return fail('validation_failed: only .jpg, .jpeg, .png and .webp files can be edited.');
-    const input = await readFile(a.file_path).catch(() => null);
+    let source;
+    try { source = await workFolder.allow(a.file_path); } catch (err) { return fail(err.message); }
+    const input = await readFile(source).catch(() => null);
     if (!input) return fail(`validation_failed: File not found: ${a.file_path}`);
     try {
       const out = await editImage(input, a);
       const origin = fileOrigin(input);
-      const path = await saveNew(dirFor(a.article_id, a.folder), `${a.file_path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '')} edited`, a.format || 'jpg', out.data);
+      const path = await saveNew(await dirFor(a.article_id, a.folder), `${a.file_path.split(/[\\/]/).pop().replace(/\.[^.]+$/, '')} edited`, a.format || 'jpg', out.data);
       if (origin) rememberFile(out.data, { ...origin, credit: origin.editedCredit, edited: true });
       return reply({ file_path: path, width: out.width, height: out.height, changes: out.changes, ...(origin ? { credit: origin.editedCredit.text } : { credit: 'The user\'s own file: give upload_image a credit.' }),
         next_step: 'Look at the result: nothing important cut off, the title readable. Then upload_image with this file_path.' }, await previewOf(out.data));

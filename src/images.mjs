@@ -152,7 +152,7 @@ export async function searchImages(query, { fetchImpl = fetch, page = 1, busyWai
   const mixed = [];
   for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i]) mixed.push(l[i]);
   if (!mixed.length && problem) throw problem;
-  return mixed.slice(0, 24).map(({ r, name }) => addRef(r, name));
+  return mixed.slice(0, 8).map(({ r, name }) => addRef(r, name));
 }
 
 /** The image behind an image_ref from find_images, or null when unknown or expired. */
