@@ -17,7 +17,7 @@ export function readerSentences(html) {
   return String(html)
     .replace(/<h2\b[^>]*>\s*(?:<[^>]+>)*\s*(?:sources|references)\b[\s\S]*?<\/h2>[\s\S]*?(?=<h2\b|$)/i, ' ')
     .replace(/<(figure|table|pre|h[1-6])\b[\s\S]*?<\/\1>/gi, '\n')
-    .replace(/\[(?:source|image) \d+\]/gi, ' ').replace(/\[post \d+[:\s]*([^\]]*)\]/gi, '$1')
+    .replace(/\[(?:source|image) \d+\]/gi, ' ').replace(/\[post \d+[:\s]*([^\]]*)\]/gi, (all, label) => label.trim() || 'our other article')
     .replace(/\(\s*<a\b[^>]*>[^<]*<\/a>\s*\)/gi, ' ')
     .split(/<\/?(?:p|li|ul|ol|br|div|blockquote)\b[^>]*>|\n/i)
     .flatMap((b) => pageText(b).split(/(?<=[.!?।]["”’)]?)\s+(?=["“‘(]?[\p{Lu}\p{Lo}\p{N}])/u))

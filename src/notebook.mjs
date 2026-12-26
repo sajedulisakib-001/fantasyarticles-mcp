@@ -17,13 +17,14 @@ import { checkNumbers, soundWorkings } from './numbers.mjs';
 import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong } from './quality.mjs';
 import { LIMITS, RULES } from './rules.mjs';
-import { getArticle, keep, latestArticle, receiptsOf, wasOpened, recordLookup, recordOpened } from './session.mjs';
+import { getArticle, keep, latestArticle, receiptsOf, wasOpened, recordLookup, recordOpened, wasTried } from './session.mjs';
 import { cutBytes } from './small.mjs';
-import { isTimely, isWorldwide } from './newsSearch.mjs';
+import { fitsSearch, isTimely, isWorldwide } from './newsSearch.mjs';
 import { countriesIn } from './countries.mjs';
 import { quietRegions } from './research.mjs';
 import { sectionHtml } from './smallHtml.mjs';
-import { isClean, sentencesOf } from './sentences.mjs';
+import { isClean, matching, sentencesOf } from './sentences.mjs';
+import { localArticle } from './localArticle.mjs';
 import { installedSkills, skillName, skillsLine } from './skills.mjs';
 import { ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { STRONG_SUBJECTS, STRONG_TYPES, checkArticle, datesIn, withoutExamples } from './verify.mjs';
@@ -57,17 +58,74 @@ const words3 = (a) => ({ topic: a.notes.topic, angle: a.notes.angle, info: a.sta
 /** Is it about what happened lately? Is it about the whole world? */
 const newsOf = (a) => isTimely(words3(a));
 const worldOf = (a) => newsOf(a) && isWorldwide(words3(a));
-/** Countries with a report that the article neither names nor leaves out with a reason. */
-const forgotten = (a) => {
-  if (!worldOf(a) || !a.sweep) return [];
-  const named = new Set(countriesIn(pageText(rawHtml(a))).map((c) => c.name));
-  const out = new Set((a.notes.left_out || []).flatMap((x) => countriesIn(`in ${x.country}`).map((c) => c.name)));
-  return Object.keys(a.sweep.countries).filter((c) => !named.has(c) && !out.has(c));
+/** Regions with no report, no kept fact and no search yet. */
+const notYet = (a) => { const have = new Set(a.facts.flatMap((f) => countriesIn(`${f.quote} ${f.why || ''}`).map((c) => c.region))); return quietRegions(a.sweep, a.notes.regions_searched).filter((r) => !have.has(r)); };
+/** A note about the work ("Quotes from … removed") that would stand on the website as the article's summary. */
+export const isWorkNote = (t) => /\b(?:quotes?|sources?|facts?|claims?|statements?)\b[^.]{0,90}\b(?:removed|dropped|deleted|not on the page|(?:not |un)verifiable)\b|\b(?:save_article|save_notes|article_id|check_only)\b/i.test(String(t || ''));
+const PUBLIC = ['title', 'summary', 'meta_title', 'meta_description'];
+/** "I only saw the headline" or "the page did not open" is no reason to leave a country out, until its reports were tried
+ * and the country was searched for by name. Returns the call that is still missing, or null. */
+const UNREAD = /could ?n[o'\u2019]?t|cannot|can['\u2019]t|unable|headline|only (?:the )?(?:title|page|report)|home ?page|no claim is made|HTTP \d|\b40[13]\b|paywall|blocked|(?:not|n['\u2019]t|never|un)\s?(?:be |been |yet |fully )*(?:read|open|check|verif|look|load|access|reach)/i;
+const isHome = (url) => { try { return new URL(url).pathname.length < 2; } catch { return true; } };
+const untried = (a, country) => {
+  const [c] = countriesIn(`in ${country}`);
+  if (!c || !a.sweep?.countries[c.name]) return null;
+  const report = onTopic(a, country) || a.sweep.countries[c.name].filter((r) => !isHome(r.url)).slice(0, 4).find((r) => !wasTried(a, r.url));
+  if (report) return { tool: 'read_source', args: { url: report.url } };
+  const asked = a.sweep.queries || [];
+  if (asked.some((q) => countriesIn(`in ${q}`).some((x) => x.name === c.name))) return null;
+  return { tool: 'news_search', args: { queries: [`${c.name} ${asked[0] || cut(a.notes.topic || 'news', 50)}`.slice(0, 100)] } };
 };
-const sourcesOf = (a) => { // one entry for each page, numbered in the order it was first used
+/** Kept facts by country. A sentence that lists many countries, or the page's menu, is not about one of them. */
+const provenIn = (a) => {
+  const by = {};
+  for (const f of a.facts) {
+    const list = countriesIn(f.quote);
+    const from = Object.entries(a.sweep?.countries || {}).filter(([, l]) => l.some((r) => r.url === f.url)).map(([c]) => c); // "CGD said" doesn't name Portugal, its report does
+    const names = new Set([...(from.length <= 3 ? from : []), ...(list.length <= 3 && isClean(f.quote) ? list.map((c) => c.name) : [])]);
+    for (const c of names) (by[c] ||= []).push(f.n);
+  }
+  return by;
+};
+const nameOf = (country) => countriesIn(`in ${country}`)[0]?.name;
+/** A report whose headline is about the subject and that nobody tried to open: no reason counts before that. */
+const onTopic = (a, country) => (a.sweep?.countries[nameOf(country)] || []).filter((r) => !isHome(r.url) && (a.sweep.queries || []).some((q) => fitsSearch({ title: r.title }, q))).slice(0, 4).find((r) => !wasTried(a, r.url));
+const unread = (a, x) => Boolean(onTopic(a, x.country)) || UNREAD.test(x.why) && Boolean(untried(a, x.country) || provenIn(a)[nameOf(x.country)]);
+/** Countries with a report that the article neither names nor leaves out with a reason. */
+export const forgotten = (a) => {
+  if (!worldOf(a) || !a.sweep) return [];
+  const body = sectionKeys(a).filter((k) => k !== 'faq').map((k) => `${a.sections[k].heading || ''} ${a.sections[k].html}`).join(' ');
+  const named = new Set(countriesIn(pageText(body)).map((c) => c.name)); // a line in the FAQ is not a report
+  const out = new Set((a.notes.left_out || []).filter((x) => !unread(a, x)).flatMap((x) => countriesIn(`in ${x.country}`).map((c) => c.name)));
+  return [...new Set([...Object.keys(a.sweep.countries), ...Object.keys(provenIn(a))])].filter((c) => !named.has(c) && !out.has(c));
+};
+// One entry for each page. A page keeps its number for good, also when another page is removed: the text cites these numbers.
+export const sourcesOf = (a) => {
+  a.sourceNo ||= {};
+  for (const f of a.facts) a.sourceNo[f.url] ||= Math.max(0, ...Object.values(a.sourceNo)) + 1;
   const about = [a.notes.topic, a.notes.angle, ...a.facts.map((f) => f.quote)].join('\n');
   const out = [];
-  for (const f of a.facts) if (!out.some((s) => s.url === f.url)) out.push({ n: out.length + 1, url: f.url, site: siteOf(f.url), class: classFor(f.url, about), trust: f.trust });
+  for (const f of a.facts) if (!out.some((s) => s.url === f.url)) out.push({ n: a.sourceNo[f.url], url: f.url, site: siteOf(f.url), class: classFor(f.url, about), trust: f.trust });
+  return out;
+};
+/** In an article about the whole world: pages with kept proof that the text never cites. Their incidents would be missing without a word. */
+export const unusedPages = (a) => {
+  if (!worldOf(a)) return [];
+  const html = rawHtml(a);
+  const cited = new Set([...html.matchAll(/\[source ([\d,\s]+)\]/gi)].flatMap((m) => m[1].match(/\d+/g).map(Number)));
+  const from = sourcesOf(a);
+  const said = new Set(a.facts.filter((f) => cited.has(from.find((s) => s.url === f.url).n)).map((f) => f.quote));
+  return from.filter((s) => !cited.has(s.n)).map((s) => ({ ...s, facts: a.facts.filter((f) => f.url === s.url && isClean(f.quote) && !said.has(f.quote)) })).filter((s) => s.facts.length);
+};
+const plainHeading = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** Two sections with the same heading, or that tell the same numbers again. */
+export const toldTwice = (a) => {
+  const list = sectionKeys(a).filter((k) => /^\d+$/.test(k)).map((k) => {
+    const t = pageText(a.sections[k].html.replace(/\[(?:source|image|post) [^\]]*\]/gi, ' '));
+    return { k, h: plainHeading(a.sections[k].heading), n: new Set((t.match(/\d[\d.,]*\d/g) || []).filter((x) => x.replace(/\D/g, '').length >= 3 && !/^(?:19|20)\d\d$/.test(x))) };
+  });
+  const out = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) if (list[i].h === list[j].h || [...list[i].n].filter((x) => list[j].n.has(x)).length >= 2) out.push([list[i].k, list[j].k]);
   return out;
 };
 const sectionKeys = (a) => Object.keys(a.sections).sort((x, y) => { const v = (k) => (k === 'intro' ? 0 : k === 'faq' ? 99 : Number(k)); return v(x) - v(y); });
@@ -81,23 +139,20 @@ export function stepOf(a) {
   if (!n.article_type) need.push('article_type');
   if (!n.subject) need.push('subject');
   if (need.length) return { step: 1, need };
-  const r = receiptsOf(a);
   const counting = countingSources(sourcesOf(a).filter((s) => !s.trust || s.trust.level === 'trusted' || isStrong(s.class)));
   const sites = new Set(counting.map((s) => s.site)).size;
   if (counting.length < a.targets.sources) need.push(`quotes from ${a.targets.sources - counting.length} more good source(s) (videos and social posts don't count, and only one encyclopaedia page does)`);
   if (worldOf(a)) {
     if (!a.sweep) need.push('news_search with 3 to 6 wordings, to see every country with a report');
     else {
-      const quiet = quietRegions(a.sweep, n.regions_searched);
+      const quiet = notYet(a);
       if (quiet.length) need.push(`your own web search for ${quiet.join(', ')} (then save_notes regions_searched)`);
     }
   }
   if (sites < a.targets.sites) need.push(`${a.targets.sites - sites} more different website(s)`);
   if ((STRONG_SUBJECTS.includes(n.subject) || STRONG_TYPES.includes(n.article_type)) && !counting.some((s) => isStrong(s.class))) need.push('a quote from an official or scholarly source: the website of the company or organisation the article is about, a .gov or .edu page, a museum, an archive, or a paper (research with openalex, crossref, pubmed, internet_archive). None of the pages kept so far counts as one: open a different website');
-  if (r.lookups < a.targets.lookups) need.push(`${a.targets.lookups - r.lookups} more lookup(s) with find_trends or research, each a new question`);
-  if (r.kinds.length < a.targets.kinds) need.push(`lookups of ${a.targets.kinds - r.kinds.length} more kind(s); so far: ${r.kinds.join(', ') || 'none'}`);
   if (need.length) return { step: 2, need };
-  need.push(...PLAN_FIELDS.filter((f) => !n[f] || (Array.isArray(n[f]) && !n[f].length)));
+  need.push(...PLAN_FIELDS.filter((f) => !n[f] || (PUBLIC.includes(f) && isWorkNote(n[f])) || (Array.isArray(n[f]) && !n[f].length)));
   if (need.length) return { step: 3, need };
   if (a.images.length < a.targets.imagesMin) return { step: 4, need: [`${a.targets.imagesMin - a.images.length} more image(s)`] };
   const keys = sectionKeys(a);
@@ -109,8 +164,26 @@ export function stepOf(a) {
   if (thin.length) need.push(`longer section(s) ${thin.map((k) => `"${k}" (${words(a.sections[k].html)} words)`).join(', ')}: at least ${minSection(n.article_type)} words each`);
   if (!n.terms) need.push('terms (save_notes): every word a beginner may not know, with its meaning; [] when there is none');
   need.push(...depthNeeds(rawHtml(a), { type: n.article_type, terms: n.terms, wide: worldOf(a) }));
+  const numbers = new Set(sourcesOf(a).map((x) => x.n));
+  for (const k of keys) {
+    const lost = [...new Set([...a.sections[k].html.matchAll(/\[source (\d+)\]/gi)].map((m) => Number(m[1])).filter((x) => !numbers.has(x)))];
+    if (lost.length) need.push(`section "${k}" corrected: it cites [source ${lost.join('], [source ')}], which you removed. Delete what stood on it, or prove it with another source`);
+  }
+  if (a.sections.faq && !/^\s*<h3\b/i.test(a.sections.faq.html)) need.push('section "faq" with a question as <h3> before its first answer');
+  const twice = toldTwice(a);
+  if (twice.length) need.push(`sections ${twice.slice(0, 3).map(([x, y]) => `"${x}" and "${y}"`).join(', ')} joined: they have the same heading or tell the same again. Put what is new into the first, then save_section with the second one's number and remove true`);
   const gone = forgotten(a);
-  if (gone.length) need.push(`these countries, for which news_search found reports: ${gone.map((c) => `${c} ("${cut(a.sweep.countries[c][0].title, 60)}")`).slice(0, 6).join(', ')}${gone.length > 6 ? ` and ${gone.length - 6} more` : ''}. Write about them, or save_notes left_out [{country, why}] when the report is about something else`);
+  if (gone.length) {
+    const proof = provenIn(a);
+    need.push(`these countries, for which there are reports: ${gone.map((c) => `${c} (${proof[c] ? `your facts ${proof[c].slice(0, 4).join(', ')}` : `"${cut(a.sweep.countries[c][0].title, 60)}"`})`).slice(0, 6).join(', ')}${gone.length > 6 ? ` and ${gone.length - 6} more` : ''}. Write about them, or save_notes left_out [{country, why}] when a report is about something else`);
+  }
+  const unused = gone.length ? [] : unusedPages(a);
+  if (unused.length) need.push(`the reports you kept but don't use: ${unused.slice(0, 6).map((s) => `${s.site} (facts ${s.facts.map((f) => f.n).slice(0, 3).join(', ')})`).join(', ')}${unused.length > 6 ? ` and ${unused.length - 6} more` : ''}. Write about their incidents, or remove the facts that are about something else with save_notes drop`);
+  if (worldOf(a)) {
+    const named = new Set(countriesIn(pageText(rawHtml(a))).map((c) => c.name));
+    const promised = [...new Set(['title', 'summary', 'meta_description'].flatMap((k) => countriesIn(n[k] || '').map((c) => c.name)))].filter((c) => !named.has(c));
+    if (promised.length) need.push(`${promised.join(', ')} in the text: the title or summary names ${promised.length > 1 ? 'them' : 'it'}, but the article doesn't. Write about ${promised.length > 1 ? 'them' : 'it'}, or correct the summary with save_notes`);
+  }
   const all = keys.map((k) => a.sections[k].html).join(' ');
   const own = new Set([...all.matchAll(/\[post (\d+)/gi)].map((m) => m[1])).size;
   if (own < LIMITS.internalLinks && !a.few_posts) need.push(`${LIMITS.internalLinks - own} more link(s) to our own posts with [post N] inside a sentence`);
@@ -185,16 +258,38 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
   function doNow(id, a, step, need) {
     const n = a.notes;
     const say = (tool, args, more = '') => `DO NOW: call ${tool} with ${JSON.stringify({ article_id: id, ...args })}${more}. If you don't see the tool ${tool}, search your app's tools for "${tool}" first.`;
+    if (step > 1 && step <= 5 && a.file) return say('import_article', { file_path: a.file }, `. The article already exists in this file: this puts all of it into the notebook, with its sources`);
     if (step === 1) return say('save_notes', { ...(n.topic ? {} : { topic: '…' }), ...(n.angle ? {} : { angle: 'what this article gives that others do not' }), article_type: newsOf(a) ? 'news' : 'explainer', subject: 'technology' }, ' (choose the right article_type and subject)');
     if (step === 2) {
       if (a.opened.size > sourcesOf(a).length + 1 && !a.facts.length) return say('save_notes', { keep: [{ url: 'the page you read', sentence: 12, why: 'what it proves' }] });
       const about = cut(n.topic, 80);
       if (newsOf(a) && !a.sweep) return say('news_search', { queries: ['2 or 3 words for the event', 'the same in other words', 'a third wording'] });
-      const quiet = worldOf(a) ? quietRegions(a.sweep, n.regions_searched)[0] : null;
+      const quiet = worldOf(a) ? notYet(a)[0] : null;
       return `DO NOW: search with your app's own web search (WebSearch): "${about}${quiet ? ` ${quiet}` : ''}${newsOf(a) ? ` ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : ''}", then read_source with article_id "${id}" on the best trusted result.${quiet ? ` Afterwards save_notes regions_searched [{"region":"${quiet}","found":"what you found, or nothing"}].` : ''} No web search in your app? Use ${newsOf(a) ? 'news_search' : 'research'} with other words.`;
     }
     if (step === 3) return say('save_notes', Object.fromEntries(need.filter((f) => /^[a-z_]+$/.test(f)).map((f) => [f, f === 'tags' ? ['…', '…', '…'] : f === 'category_id' ? 0 : '…'])));
     if (step === 4) return 'DO NOW: call find_images with {"query":"1 to 3 words"}, then fetch_image, then upload_image.';
+    const lost = need.find((x) => / which you removed\. /.test(x))?.match(/^section "(\w+)"/)?.[1];
+    if (step === 5 && lost) return say('next_step', { show: `section ${lost}` }, ', then save it again with save_section without the sentence that cites the removed source');
+    if (step === 5 && toldTwice(a).length && !lost) { const [x, y] = toldTwice(a)[0]; return say('next_step', { show: `section ${y}` }, `. Section ${x} already tells this. Put anything new from section ${y} into section ${x}, then call save_section with {"article_id":"${id}","section":"${y}","remove":true}`); }
+    if (step === 5 && ['intro', '1', '2', '3', '4', 'faq'].every((k) => a.sections[k])) {
+      const proof = provenIn(a);
+      const ready = forgotten(a).filter((c) => proof[c]).slice(0, 4); // together in one section, so nobody has to pad
+      if (ready.length) {
+        const from = sourcesOf(a);
+        const facts = ready.map((c) => `${c}: ${a.facts.filter((f) => proof[c].includes(f.n)).slice(0, 2).map((f) => `"${cut(f.quote, 200)}" [source ${from.find((x) => x.url === f.url).n}]`).join(' ')}`);
+        const key = String(Math.max(0, ...Object.keys(a.sections).filter((k) => /^\d+$/.test(k)).map(Number)) + 1);
+        const list = ready.length > 1 ? `${ready.slice(0, -1).join(', ')} and ${ready.at(-1)}` : ready[0];
+        return say('save_section', { section: key, heading: `What happened in ${list}?`, content: '…' }, `. At least 150 words, in your own words, from these kept facts. ${facts.join(' ')} A fact about another subject: save_notes left_out [{"country":"…","why":"what it is about"}]`);
+      }
+      const unused = forgotten(a).length ? [] : unusedPages(a).slice(0, 4);
+      if (unused.length) {
+        const key = String(Math.max(0, ...Object.keys(a.sections).filter((k) => /^\d+$/.test(k)).map(Number)) + 1);
+        return say('save_section', { section: key, heading: 'What happened in … (name the countries)?', content: '…' }, `. At least 150 words, in your own words, with where and when it happened, from facts you kept and never used: ${unused.map((s) => `${s.site}: ${s.facts.slice(0, 2).map((f) => `fact ${f.n} "${cut(f.quote, 200)}"`).join(' ')} [source ${s.n}]`).join(' | ')} You can also add them to a section that fits. Only facts about another subject: save_notes {"drop":[their numbers]}`);
+      }
+      const open = forgotten(a).map((c) => ({ c, t: untried(a, c) })).find(({ t }) => t);
+      if (open) return say(open.t.tool, open.t.args, `. It is about ${open.c}, which the article doesn't mention yet. Then save_notes keep, and write it into the fitting section`);
+    }
     if (step === 5) { const key = ['intro', '1', '2', '3', '4', '5', '6', 'faq'].find((k) => !a.sections[k]) || '1'; return say('save_section', { section: key, ...(/^\d$/.test(key) ? { heading: n.outline?.[Number(key) - 1] || '…?' } : {}), content: '…' }); }
     if (step === 6) return say('save_notes', { skills_used: ['humanizer', 'copywriting'] }, ', after you improved the sections');
     if (step === 7) return say('review_article', {});
@@ -214,18 +309,25 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const search = [...new Set(`${a.notes.focus_keyword || ''} ${a.notes.topic}`.match(/[\p{L}]{4,}/gu) || [])].sort((x, y) => y.length - x.length).slice(0, 3);
     const found = new Map();
     const latest = await client.get('/posts').catch(() => null);
-    if (latest && (latest.items || []).length < 3) { a.few_posts = true; return 'none that fit yet'; }
+    if (latest && (latest.items || []).filter((p) => !p.status || p.status === 'published').length < 3) { a.few_posts = true; return 'none that fit yet'; }
     for (const l of await Promise.all([...search.map((q) => client.get('/posts', { q }).catch(() => null)), latest])) {
       for (const p of l?.items || []) if (found.size < 8 && (!p.status || p.status === 'published')) found.set(p.id, p.title);
     }
     return [...found].map(([i, t]) => `[post ${i}] ${cut(t, 80)}`).join(' | ');
   }
 
+  /** An article that already stands in a file of this folder, until it is imported or most sections are written. */
+  const lookForFile = async (a) => {
+    if (!workFolder) return;
+    a.file = Object.keys(a.sections).length >= 3 ? null : await localArticle((await workFolder.folders().catch(() => []))[0], a.notes.topic, { not: a.imported || [] }).catch(() => null);
+  };
+
   /** The card for the step the article is at. */
   async function card(id) {
     const a = open(id);
+    await lookForFile(a);
     const { step, need } = stepOf(a);
-    a.now = { step, last: LAST, need: need.join('; ').slice(0, 400) }; // for the plugin's hook
+    a.now = { step, last: LAST, need: need.join('; ').slice(0, 400), file: a.file || undefined }; // for the plugin's hook
     keep(id);
     const out = head(id, a, step);
     const missing = need.length ? `STILL NEEDED: ${need.join('; ')}.` : '';
@@ -309,6 +411,11 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const [, what, page] = String(show || '').toLowerCase().match(/^\s*(?:section\s+)?(\w+)(?:\s+(\d+))?\s*$/) || [];
     if (what === 'facts' || what === 'material') {
       const all = what === 'facts' ? a.facts.map((f) => factLine(f, a)).join('\n') : a.start.info || 'The user gave no notes.';
+      const again = `${what}${page || ''}|${a.facts.length}|${Object.keys(a.sections).length}|${a.lookups.length}`;
+      a.shown = a.shown?.what === again ? { what: again, times: a.shown.times + 1 } : { what: again, times: 1 };
+      await lookForFile(a);
+      keep(id);
+      if (a.shown.times >= 2) return fail(`You have just seen this list and nothing changed. Don't ask for it again.\n${doNow(id, a, stepOf(a).step, stepOf(a).need)}`);
       const size = 2700;
       const n = Number(page || 1);
       return text(`${all.slice((n - 1) * size, n * size) || (page ? 'That was the last page.' : 'No facts are kept yet.')}${all.length > n * size ? `\n(more: show "${what} ${n + 1}")` : ''}\n\nThe article is ${a.post_id ? `saved as draft ${a.post_id}` : 'NOT on the site yet'}. ${doNow(id, a, stepOf(a).step, stepOf(a).need)}`);
@@ -334,7 +441,7 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       + 'keep: sentences of a page you opened with read_source, by their number: the server stores the exact words.',
     inputSchema: {
       ...ids,
-      keep: z.array(z.object({ url: z.string().url(), sentence: z.number().int().min(1).describe('The [number] read_source showed'), why: z.string().max(200).optional().describe('What it proves') })).max(10).optional(),
+      keep: z.array(z.object({ url: z.string().url(), sentence: z.number().int().min(1).describe('The [number] read_source showed'), why: z.string().max(200).optional().describe('What it proves') })).max(30).optional(),
       drop: z.array(z.number().int()).max(40).optional().describe('Numbers of kept facts to remove'),
       topic: short(300), angle: short(500),
       article_type: z.enum(ARTICLE_TYPES).optional(), subject: z.enum(SUBJECTS).optional(),
@@ -355,12 +462,24 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const said = [];
     const problems = [];
     if (sentences?.length) for (const [k, v] of Object.entries(a.review?.verdicts || {})) if (v.answer === 'no') delete a.review.verdicts[k]; // new proof: look again
-    if (drop?.length) a.facts = a.facts.filter((f) => !drop.includes(f.n));
+    if (drop?.length) {
+      sourcesOf(a); // every page has its number before one goes
+      const gone = a.facts.filter((f) => drop.includes(f.n)).map((f) => f.n);
+      a.facts = a.facts.filter((f) => !drop.includes(f.n));
+      said.push(gone.length ? `Removed fact ${gone.join(', ')}. Nothing else is needed for that.` : `There is no fact ${drop.join(', ')} any more.`);
+    }
+    for (const k of PUBLIC) if (fields[k] !== undefined && isWorkNote(fields[k])) { problems.push(`${k} is read by visitors of the website. Write what the article is about there, never a note about your work.`); delete fields[k]; }
     for (const k of sentences || []) {
       if (!wasOpened(a, k.url)) { problems.push(`${k.url}: open it with read_source first.`); continue; }
       const page = await pageOf(a, k.url);
       const s = page && sentencesOf(page).find((x) => x.n === k.sentence);
       if (!s) { problems.push(`${k.url}: no sentence ${k.sentence} on this page.`); continue; }
+      const clean = sentencesOf(page).filter((x) => isClean(x.text));
+      if (!isClean(s.text) && clean.length >= 5) {
+        const near = matching(clean, `${k.why || ''} ${a.notes.topic}`, 420).slice(0, 3);
+        problems.push(`sentence ${k.sentence} of ${siteOf(k.url)} is menu text or only a piece of a sentence, so it proves nothing.${near.length ? ` Better: ${near.map((x) => `[${x.n}] ${cut(x.text, 130)}`).join(' ')}` : ' Read the page again with find.'}`);
+        continue;
+      }
       if (s.text.length < 20) { problems.push(`Sentence ${k.sentence} is too short to prove anything: take another.`); continue; }
       const twin = a.facts.find((f) => f.url === k.url && f.quote === s.text);
       if (twin) { problems.push(`already kept as fact ${twin.n}; saving it again changes nothing.`); continue; }
@@ -370,6 +489,8 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       a.facts.push(fact);
       said.push(`Kept as fact ${fact.n}: "${cut(s.text, 160)}"${isClean(s.text) ? '' : ' (it has menu text in it: take a cleaner sentence of this page if there is one)'}`);
     }
+    for (const x of fields.left_out || []) if (unread(a, x)) { const t = untried(a, x.country); if (!t) { problems.push(`${x.country} can't be left out as unread: you kept proof about it (facts ${provenIn(a)[nameOf(x.country)].join(', ')}). Write about it with save_section.`); continue; } problems.push(`${x.country} can't be left out yet, because there is more to try. Call ${t.tool} with ${JSON.stringify({ article_id: id, ...t.args })}. Then write about it, or say what else the reports are about.`); }
+    if (fields.left_out) fields.left_out = fields.left_out.filter((x) => !unread(a, x));
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) { a.notes[k] = ['regions_searched', 'left_out'].includes(k) ? [...(a.notes[k] || []), ...v] : v; said.push(`${k} saved`); }
     keep(id);
     const { step, need } = stepOf(a);
@@ -389,7 +510,12 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     if (!a) return fail(lost);
     if (a.post_id) return fail(`Already saved as post ${a.post_id}.`);
     let parts;
-    try { parts = await readArticleFile(await workFolder.allow(file)); } catch (err) { return fail(err.message); }
+    try {
+      const path = await workFolder.allow(file);
+      parts = await readArticleFile(path);
+      a.imported = [...new Set([...(a.imported || []), path, file])];
+      a.file = null;
+    } catch (err) { return fail(err.message); }
     if (!parts.sections.length) return fail('No text was found in this file.');
     const own = siteUrl ? new URL(siteUrl).host.replace(/^www\./, '') : '';
     const r = await readLinks(parts.sections, { fetchPage, trust, ownSite: own });
@@ -414,21 +540,30 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     title: 'Save one section',
     description: 'Save one section of the article as you write it (HTML or Markdown). It is checked at once. Marks: [source 2] cites a kept source, [image 80] shows an image, [post 31] links our post. '
       + 'Saving the same section again replaces it. Never send the whole article.',
-    inputSchema: { ...ids, section: z.string().regex(/^(intro|faq|[1-9]|1[0-2])$/i).describe('"intro", "1" to "12", or "faq"'),
-      heading: z.string().max(200).optional().describe('The heading, a reader\'s question; not for intro'), content: z.string().min(1).max(12000).describe('The text of this section only') },
+    inputSchema: { ...ids, section: z.string().regex(/^(intro|faq|[1-9]|1\d|20)$/i).describe('"intro", "1" to "20", or "faq"'),
+      heading: z.string().max(200).optional().describe('The heading, a reader\'s question; not for intro'), content: z.string().max(12000).optional().describe('The text of this section only'), remove: z.boolean().optional().describe('true: take this section out of the article') },
     annotations: { readOnlyHint: false, destructiveHint: false },
-  }, async ({ article_id: id, section, heading, content }) => {
+  }, async ({ article_id: id, section, heading, content, remove }) => {
     const a = open(id);
     if (!a) return fail(lost);
     const key = section.toLowerCase();
     const old = a.sections[key];
+    if (remove) {
+      if (!old) return fail(`There is no section "${key}".`);
+      delete a.sections[key];
+      keep(id);
+      return text(`Section "${key}" removed.\n\n${await card(id)}`);
+    }
+    if (!content?.trim()) return fail('Send the text of this section in content.');
+    if (key === 'faq') content = content.replace(/<h([12])\b[^>]*>(?!\s*(?:faq|frequently))([\s\S]*?)<\/h\1>/gi, '<h3>$2</h3>').replace(/^\s*#{1,2}\s+(?!faq|frequently)/gim, '### '); // the questions stay
     const title = key === 'intro' ? '' : key === 'faq' ? 'FAQ' : heading?.trim() || old?.heading || a.notes.outline?.[Number(key) - 1];
     if (key !== 'intro' && !title) return fail(`Give section "${key}" a heading: the question it answers.`);
     const html = sectionHtml(articleHtml(content));
     if (!words(html)) return fail('This section has no text.');
     const fix = [];
+    if (key === 'faq' && !/^\s*<h3\b/i.test(html)) fix.push('the FAQ starts with an answer: write its question as <h3> before it');
     const sources = sourcesOf(a);
-    for (const [, n] of html.matchAll(/\[source (\d+)\]/gi)) if (!sources.some((s) => s.n === Number(n))) fix.push(`[source ${n}] doesn't exist (there are ${sources.length})`);
+    for (const [, n] of html.matchAll(/\[source (\d+)\]/gi)) if (!sources.some((s) => s.n === Number(n))) fix.push(`[source ${n}] doesn't exist (you have ${sources.map((s) => s.n).join(', ')})`);
     for (const [, n] of html.matchAll(/\[image (\d+)\]/gi)) if (!a.images.some((i) => i.id === n)) fix.push(`[image ${n}] was not uploaded for this article`);
     if (/<img\b/i.test(html)) fix.push('no img tags: write [image N]');
     const links = [...html.matchAll(/<a\b[^>]*href="(https?:[^"]+)"/gi)].map((m) => m[1]).filter((l) => !sources.some((s) => s.url === l) && !(siteUrl && siteOf(l) === siteOf(siteUrl)));
@@ -456,10 +591,10 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     let html = sectionKeys(a).map((k) => `${a.sections[k].heading ? `<h2>${esc(a.sections[k].heading)}</h2>\n` : ''}${a.sections[k].html}`).join('\n');
     const image = (n) => { const i = a.images.find((x) => x.id === n); if (!i?.html) { problems.push(`[image ${n}] can't be shown inside the text`); return ''; } return i.html; };
     html = html.replace(/<p>\s*\[image (\d+)\]\s*<\/p>|\[image (\d+)\]/gi, (m, x, y) => image(x || y));
-    html = html.replace(/\[source (\d+)\]/gi, (m, n) => { const s = sources[Number(n) - 1]; return s ? `(<a href="${esc(s.url)}">${esc(s.site)}</a>)` : ''; });
+    html = html.replace(/\[source (\d+)\]/gi, (m, n) => { const s = sources.find((x) => x.n === Number(n)); if (!s) problems.push(`[source ${n}] was removed`); return s ? `(<a href="${esc(s.url)}">${esc(s.site)}</a>)` : ''; });
     const posts = new Map();
     for (const [, n] of html.matchAll(/\[post (\d+)[^\]]*\]/gi)) if (!posts.has(n)) posts.set(n, await quietly(() => client.get(`/posts/${n}`), null));
-    html = html.replace(/\[post (\d+)[:\s]*([^\]]*)\]/gi, (m, n, label) => { const p = posts.get(n); if (!p?.url) { problems.push(`[post ${n}] was not found`); return ''; } return `<a href="${esc(p.url)}">${esc(label.trim() || p.title)}</a>`; });
+    html = html.replace(/\[post (\d+)[:\s]*([^\]]*)\]/gi, (m, n, label) => { const p = posts.get(n); if (!p?.url) { problems.push(`[post ${n}] was not found`); return ''; } if (p.status && p.status !== 'published') { problems.push(`[post ${n}] is not published, so visitors can't open it: link another post, or remove the link`); return ''; } return `<a href="${esc(p.url)}">${esc(label.trim() || p.title)}</a>`; });
     const list = sources.map((s) => { const clean = a.facts.find((f) => f.url === s.url && isClean(f.quote)); return `<li><a href="${esc(s.url)}">${esc(s.site)}</a>${clean ? `: “${esc(cut(clean.quote, 160))}”` : ''}</li>`; }).join('\n');
     return { content: `${html}\n<h2>Sources</h2>\n<ul>\n${list}\n</ul>`, problems };
   }
@@ -593,7 +728,10 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const r = await check(input, { client, siteUrl, fetchPage, trust });
     keep(id);
     if (!r.passed) {
-      const bad = r.sources.filter((s) => s.status !== 'verified').slice(0, 5).map((s) => `- ${s.url}: ${cut(s.reason, 200)}`);
+      const failing = r.sources.filter((s) => s.status !== 'verified');
+      const numbers = r.sources.length === a.facts.length ? r.sources.flatMap((s, i) => (s.status !== 'verified' ? [a.facts[i].n] : [])) : [];
+      const bad = failing.slice(0, 5).map((s) => `- ${s.url}: ${cut(s.reason, 200)}`);
+      if (numbers.length) bad.push(`These are the facts ${numbers.join(', ')}. Remove them with save_notes ${JSON.stringify({ article_id: id, drop: numbers })} and send no other field. Then call review_article if it is asked for, or save_article.`);
       return fail([`NOT SAVED. Check ${r.checks}: ${r.quality.total} of 100 points (needs ${r.quality.needed}). Fix only these, then save_article again:`,
         ...r.errors.slice(0, 9).map((e) => `- ${cut(e, 330)}`), ...(bad.length ? ['Sources that failed (drop those facts with save_notes and keep others):', ...bad] : [])].join('\n'));
     }

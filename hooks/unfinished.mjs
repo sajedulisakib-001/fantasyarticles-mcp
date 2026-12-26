@@ -23,11 +23,14 @@ export function articleInWork(cwd, dir, now = Date.now()) {
   return null;
 }
 
+/** What has really been done: asking again is no progress. */
+const progress = (a) => JSON.stringify([a.notes, a.facts?.length, Object.values(a.sections || {}).map((s) => s.html?.length), a.images?.length, a.opened?.length, Object.keys(a.review?.verdicts || {}).length, Object.keys(a.review?.read || {}).length]).slice(0, 20000);
+
 /** @returns {object|null} what Claude Code should do, or null for nothing */
 export function decide(input, dir, now = Date.now()) {
   const found = articleInWork(input.cwd || process.cwd(), dir, now);
   if (!found) return null;
-  const { id, at, a } = found;
+  const { id, a } = found;
   const topic = String(a.notes?.topic || a.start?.topic || 'the article').slice(0, 120);
   if (input.hook_event_name === 'PreToolUse') {
     const { file_path: path = '', content = '', new_string: added = '' } = input.tool_input || {};
@@ -43,11 +46,11 @@ export function decide(input, dir, now = Date.now()) {
   const memory = join(dir, 'sent-back.json');
   let seen = {};
   try { seen = JSON.parse(readFileSync(memory, 'utf8')); } catch { /* first time */ }
-  const times = seen.id === id && seen.at === at ? seen.times + 1 : 1;
+  const times = seen.id === id && seen.done === progress(a) ? seen.times + 1 : 1;
   if (times > TIMES) return null;
-  writeFileSync(memory, JSON.stringify({ id, at, times }), { mode: 0o600 });
+  writeFileSync(memory, JSON.stringify({ id, done: progress(a), times }), { mode: 0o600 });
   return { decision: 'block', reason: `The article "${topic}" is not on the site yet (${a.now ? `step ${a.now.step} of ${a.now.last}; still needed: ${String(a.now.need || 'nothing').slice(0, 300)}` : 'not finished'}). `
-    + `The user asked for the article, and that includes saving it as a draft: don't ask whether to save or publish it. Call next_step with article_id "${id}" now and go on until save_article says DRAFT SAVED. `
+    + `The user asked for the article, and that includes saving it as a draft: don't ask whether to save or publish it. ${a.now?.file ? `The text you wrote into ${a.now.file} is not lost: call import_article with article_id "${id}" and this file_path now. ` : `Call next_step with article_id "${id}" now `}${a.now?.file ? 'Then go on' : 'and go on'} until save_article says DRAFT SAVED. `
     + 'If only the user can solve something (a question you must ask, a missing permission), tell them in one sentence and stop again.' };
 }
 

@@ -41,10 +41,15 @@ export function readFeed(xml) {
   return [...String(xml).matchAll(/<(item|entry)[\s>][\s\S]*?<\/\1>/gi)].map(([e]) => ({ title: tag(e, 'title'), url: tag(e, 'link') || e.match(/<link[^>]*href="([^"]+)"/i)?.[1] || '', date: tag(e, 'pubDate', 'published', 'updated', 'dc:date'), summary: tag(e, 'description', 'summary') }));
 }
 const stem = (w) => (w.length > 5 ? w.slice(0, Math.max(5, w.length - 3)) : w);
-const COMMON = new Set(['the', 'and', 'for', 'with', 'from', 'recent', 'latest', 'news', 'major', 'global', 'world', 'worldwide', 'all', 'countries', 'new', 'most']);
+const COMMON = new Set(['the', 'and', 'for', 'with', 'from', 'recent', 'latest', 'news', 'major', 'global', 'world', 'worldwide', 'all', 'countries', 'new', 'most', 'incident', 'incidents', 'overview', 'comprehensive', 'report', 'reports', 'today', 'this', 'year', 'month', 'around', 'major', 'big', 'biggest', 'list', 'cases', 'case', 'happened', 'about', 'january', 'february', 'march', 'april', 'june', 'july', 'august', 'september', 'october', 'november', 'december']);
 export const wordsOf = (q) => (String(q).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter((w) => !COMMON.has(w) && !/^20\d\d$/.test(w)).map(stem);
-/** Does an item fit a search? Every word has to be there ("cyber attack" also fits "cyberattack"). */
-export const fitsSearch = (item, q) => { const t = `${item.title} ${item.summary || ''}`.toLowerCase(); const joined = t.replace(/[\s-]+/g, ''); const w = wordsOf(q); return w.length > 0 && w.every((x) => t.includes(x) || (x.length > 3 && joined.includes(x))); };
+/** "Blood banks" are no banks: a search for banks doesn't want them, unless it asks for them. */
+const OTHER_BANK = /\b(blood|food|sperm|milk|seed|power|west) banks?\b/g;
+const otherBanks = (t, q) => t.replace(OTHER_BANK, (all, kind) => (String(q).toLowerCase().includes(kind) ? all : ' '));
+/** Does an item fit a search? Up to three words: all of them; more: most of them ("cyber attack" also fits "cyberattack"). */
+export const fitsSearch = (item, q) => { const t = otherBanks(`${item.title} ${item.summary || ''}`.toLowerCase(), q); const joined = t.replace(/[\s-]+/g, ''); const w = wordsOf(q); const hits = w.filter((x) => t.includes(x) || (x.length > 3 && joined.includes(x))).length; return w.length > 0 && hits >= (w.length <= 3 ? w.length : Math.max(3, Math.ceil(w.length * 0.6))); };
+/** Archives look for every word of a search, so they get only the first three that matter. */
+const shortSearch = (q) => (String(q).match(/[\p{L}\p{N}]{3,}/gu) || []).filter((w) => !COMMON.has(w.toLowerCase()) && !/^20\d\d$/.test(w)).slice(0, 3).join(' ') || q;
 
 /**
  * @param {string[]} queries the same event in different words
@@ -68,7 +73,7 @@ export async function newsSearch(queries, { days = 60, fetchImpl = fetch, now = 
   };
   const found = (await Promise.all([
     ...FEEDS.map((u) => load(u, readFeed)),
-    ...queries.flatMap((q, i) => ARCHIVES.filter((_, n) => i < 2 || n === ARCHIVES.length - 1).map((a) => load(a.url(q, since), (t) => a.read(JSON.parse(t))))),
+    ...queries.flatMap((q, i) => ARCHIVES.filter((_, n) => i < 2 || n === ARCHIVES.length - 1).map((a) => load(a.url(shortSearch(q), since), (t) => a.read(JSON.parse(t))))),
   ])).flat();
   const seen = new Set();
   const items = [];
@@ -86,6 +91,6 @@ export async function newsSearch(queries, { days = 60, fetchImpl = fetch, now = 
 
 /** Does the user want what happened lately? And everywhere? */
 export const isTimely = ({ topic = '', angle = '', info = '', type } = {}, now = new Date()) => type === 'news'
-  || new RegExp(`\\b(?:recent(?:ly)?|latest|breaking|nowadays|current events?|this (?:week|month|year)|last (?:week|month|days)|today'?s news|${now.getFullYear()} (?:attacks?|news|events?))\\b|সাম্প্রতিক|সর্বশেষ|আজকের`, 'i').test(`${topic} ${angle} ${info}`);
+  || new RegExp(`\\b(?:recent(?:ly)?|latest|breaking|nowadays|current events?|this (?:week|month|year)|last (?:week|month|days)|today'?s news${['history', 'biography'].includes(type) ? '' : `|${now.getFullYear()}`})\\b|সাম্প্রতিক|সর্বশেষ|আজকের`, 'i').test(`${topic} ${angle} ${info}`);
 export const isWorldwide = ({ topic = '', angle = '', info = '' } = {}) => /\b(?:global(?:ly)?|world ?wide|around the world|(?:all|every|each|different|many|various)(?: of)?(?: the)? (?:countr(?:y|ies)|nations?))\b|বিশ্ব|সব দেশ/i.test(`${topic} ${angle} ${info}`);
 export { REGIONS };

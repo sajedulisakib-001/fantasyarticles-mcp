@@ -11,7 +11,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 
 - at least 5 sources from 4 different sites open, and each contains the exact sentence you quote from it (videos and
   social posts don't count, and only one encyclopaedia page does);
-- you opened every one of them with `read_source`, after at least 6 lookups of 2 kinds with the research tools;
+- you opened every one of them with `read_source`, after opening pages of at least 4 different websites;
 - every number and date is on one of your source pages, in `market_data`, in the user's own material, or worked out
   from those in `derived_numbers`;
 - history, science, space, maths, health and nature articles, and biographies, have a primary or scholarly source;
@@ -33,7 +33,7 @@ Work through the steps in order. Steps marked **gate** stop the run until they p
 `create_post` also requires a summary, a meta description (50–200 characters) and 3 to 6 tags.
 
 **Effort.** The balanced level is the minimum, never a target to stop at. When the user asks for more sources or for as
-much as possible, start with effort "maximum" or min_sources. Maximum means 8 sources from 6 sites and 10 lookups of 3 kinds.
+much as possible, start with effort "maximum" or min_sources. Maximum means 8 sources from 6 sites.
 
 Changing the article after the check means checking again. Don't try to get around this: fix what it reports.
 

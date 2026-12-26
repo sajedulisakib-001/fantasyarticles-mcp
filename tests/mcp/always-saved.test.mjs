@@ -11,9 +11,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { decide } from '../../hooks/unfinished.mjs';
 import { readLinks, takeApart } from '../../src/importArticle.mjs';
-import { registerNotebook } from '../../src/notebook.mjs';
+import { registerNotebook, isWorkNote, sourcesOf } from '../../src/notebook.mjs';
 import { createWorkFolder } from '../../src/workFolder.mjs';
-import { getArticle, newArticleId } from '../../src/session.mjs';
+import { getArticle, newArticleId, recordOpened } from '../../src/session.mjs';
+import { localArticle } from '../../src/localArticle.mjs';
+import { isClean, sentencesOf } from '../../src/sentences.mjs';
 
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'fa-w-')));
 const other = realpathSync(mkdtempSync(join(tmpdir(), 'fa-o-')));
@@ -130,4 +132,93 @@ test('import_article_puts_the_file_into_the_notebook', async () => {
   const f = await call('next_step', { article_id: empty, show: 'facts' });
   assert.match(f, /No facts are kept yet.*NOT on the site yet.*DO NOW/s);
   assert.doesNotMatch(f, /Nothing more/);
+});
+
+test('asking_again_is_no_progress_for_the_guard', () => {
+  const dir = setup({ opened: [], facts: [] });
+  const file = join(dir, 'art_abcdefghijklmnop.json');
+  for (let i = 0; i < 3; i++) {
+    assert.equal(stop(dir).decision, 'block');
+    const a = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ ...a, asked: { times: i }, expires: Date.now() + i }));
+  }
+  assert.equal(stop(dir), null);
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), facts: [{ n: 1 }] }));
+  assert.equal(stop(dir).decision, 'block', 'real progress: the guard is awake again');
+});
+
+test('a_file_with_the_article_is_found_and_offered', async () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'fa-l-')));
+  writeFileSync(join(dir, 'README.md'), LONG);
+  writeFileSync(join(dir, 'recipes.md'), 'Bread and butter. '.repeat(300));
+  assert.equal(await localArticle(dir, 'Global Cyber Attacks on Banks'), null);
+  writeFileSync(join(dir, 'global-cyber-attacks-banks-2026.md'), LONG.repeat(2));
+  const path = await localArticle(dir, 'Global Cyber Attacks on Banks');
+  assert.equal(path, join(dir, 'global-cyber-attacks-banks-2026.md'));
+  assert.equal(await localArticle(dir, 'Global Cyber Attacks on Banks', { not: [path] }), null);
+
+  const server = new McpServer({ name: 't', version: '0' });
+  const menu = 'Home News Live TV Markets Finance Industries Tech Politics Video More US Edition Subscribe';
+  const text = `${menu} ${Array.from({ length: 7 }, (_, i) => `The bank number ${i + 20} told its customers that the attack was over by Monday.`).join(' ')}`;
+  registerNotebook(server, { client: { get: async () => ({ items: [] }) }, siteUrl: 'https://my.example', fetchPage: async (url) => ({ ok: true, text, finalUrl: url }), trust, report: async () => '', createPost: async () => ({}), workFolder: createWorkFolder(null, { folders: [dir] }) });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const it = new Client({ name: 't', version: '0' });
+  await it.connect(c);
+  const call = async (name, args) => (await it.callTool({ name, arguments: args })).content[0].text;
+  const id = newArticleId('my_article', { start: { topic: 'Global Cyber Attacks on Banks' } });
+  const t = await call('save_notes', { article_id: id, article_type: 'explainer', subject: 'technology' });
+  assert.match(t, /DO NOW: call import_article with .*global-cyber-attacks-banks-2026\.md/);
+  assert.match(await call('import_article', { article_id: id, file_path: path }), /IMPORTED/);
+  assert.doesNotMatch(await call('next_step', { article_id: id }), /import_article/);
+
+  recordOpened(id, 'https://news.example/menu');
+  const first = sentencesOf(text).findIndex((x) => x.text.startsWith('Home')) + 1;
+  assert.match(await call('save_notes', { article_id: id, keep: [{ url: 'https://news.example/menu', sentence: first, why: 'attack was over' }] }), /menu text.*Better: \[\d+\] The bank number/s);
+  await call('next_step', { article_id: id, show: 'facts' });
+  assert.match(await call('next_step', { article_id: id, show: 'facts' }), /just seen this list.*DO NOW/s);
+});
+
+// 27 December 2026: a saved draft had the summary "Quotes from the tbsnews.net source removed", because the server had answered
+// "Nothing to save" to a drop, and never said which facts were bad. The bad ones were a news page's changing menu.
+test('removing_a_fact_needs_nothing_else_and_work_notes_are_no_summary', async () => {
+  const server = new McpServer({ name: 't', version: '0' });
+  registerNotebook(server, { client: { get: async () => ({ items: [] }) }, siteUrl: 'https://my.example', fetchPage: async () => ({ ok: false }), trust, report: async () => '', createPost: async () => ({}) });
+  const [c, s] = InMemoryTransport.createLinkedPair();
+  await server.connect(s);
+  const it = new Client({ name: 't', version: '0' });
+  await it.connect(c);
+  const call = async (args) => (await it.callTool({ name: 'save_notes', arguments: args })).content[0].text;
+  const id = newArticleId('my_article', { start: { topic: 'Global Cyber Attacks on Banks' } });
+  getArticle(id).facts.push({ n: 32, url: 'https://news.example/a', quote: 'A quote that is long enough.' }, { n: 33, url: 'https://news.example/a', quote: 'Another quote that is long enough.' });
+  const t = await call({ article_id: id, drop: [32] });
+  assert.match(t, /Removed fact 32\. Nothing else is needed/);
+  assert.doesNotMatch(t, /Nothing to save/);
+  assert.match(await call({ article_id: id, summary: 'Quotes from the tbsnews.net Tk54cr source removed (not on the page); claims about them dropped.' }), /read by visitors/);
+  assert.equal(getArticle(id).notes.summary, undefined);
+  await call({ article_id: id, summary: 'What happened in the bank attacks of December, and which claims the banks have confirmed.' });
+  assert.match(getArticle(id).notes.summary, /^What happened/);
+  assert.equal(isWorkNote('Thieves removed 54 crore taka from four banks.'), false);
+});
+
+test('a_news_page_menu_is_never_a_proof', () => {
+  for (const t of ['December, 2026, 12:00 am Last modified: 25 December, 2026, 12:29 pm Related News NRB Bank recovers Tk19cr stolen in cyberattack.', 'Features Bangladesh in 2026: A year of breathing space 6h | Thoughts Rebel, rival, minister.']) assert.equal(isClean(t), false, t);
+  assert.equal(isClean('The bank managed to recover Tk1.24 crore from the attackers.'), true);
+});
+
+// Removing a page moved every later number by one: a sentence about Korean banks linked to a Spanish report.
+test('a_source_keeps_its_number_when_another_one_is_removed', () => {
+  const fact = (n) => ({ n, url: `https://news${n}.example/a`, quote: `The bank number ${n} closed its app on Monday.` });
+  const a = { start: {}, notes: {}, facts: [fact(1), fact(2), fact(3)] };
+  assert.deepEqual(sourcesOf(a).map((s) => s.n), [1, 2, 3]);
+  a.facts.splice(1, 1);
+  assert.deepEqual(sourcesOf(a).map((s) => [s.n, s.url]), [[1, 'https://news1.example/a'], [3, 'https://news3.example/a']]);
+  a.facts.push(fact(4));
+  assert.equal(sourcesOf(a).at(-1).n, 4, 'a removed number is never given to another page');
+});
+
+test('lists_of_a_tracking_website_are_cut_into_their_reports', () => {
+  assert.equal(isClean('Barclays PLC Same threat actor and industry 🇬🇧 9 Dec 2026 Claimed HSBC Holdings plc Reported JPMorgan Chase & Co.'), false);
+  const l = sentencesOf('Sources: Banco do Nordeste Link to the attack Copy link 23 Nov 2026 Banpará Brazil Finance Data breach Attackers broke into its systems and moved about R$8.5 million.');
+  assert.match(l.at(-1).text, /^23 Nov 2026 Banpará/);
 });

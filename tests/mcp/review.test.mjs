@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { calculated, missingNumbers, claimsOf, isHard, newReview, nextPage, proofLines, reviewState, takeAnswers, trapFrom } from '../../src/review.mjs';
 import { soundWorkings } from '../../src/numbers.mjs';
-import { depthNeeds, repeats, unexplained } from '../../src/depth.mjs';
+import { depthNeeds, readerSentences, repeats, unexplained } from '../../src/depth.mjs';
 import { reportHtml, reportName, verdictOf } from '../../src/report.mjs';
 
 const page = { url: 'https://uni.example/a', text: `${'The history of this subject is long and has many quiet chapters in it. '.repeat(30)}The bridge opened in 1937 after four years of work. It is 2737 metres long, engineers say. Weather in spring brings heavy rain to northern villages every single year.` };
@@ -111,4 +111,8 @@ test('a_link_to_our_own_post_needs_no_source', () => {
   r.pending = [{ ...c, lines: [] }];
   takeAnswers(r, [{ n: 1, answer: 'explains' }]);
   assert.equal(r.verdicts[c.id].answer, 'no', 'a number still needs proof');
+});
+
+test('links_to_our_own_posts_stay_readable_for_the_beginner', () => {
+  assert.deepEqual(readerSentences('<p>For more on these topics, see [post 31] and [post 7: Safe passwords].</p>'), ['For more on these topics, see our other article and Safe passwords.']);
 });
