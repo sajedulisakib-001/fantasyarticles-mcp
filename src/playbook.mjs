@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { protectCommand } from './protect.mjs';
 import { isSmall } from './small.mjs';
-import { newArticleId, targetsFor } from './session.mjs';
+import { newArticleId, targetsFor, getArticle, keep } from './session.mjs';
 import { restartNotice } from './update.mjs';
 import { REQUIRED_SKILLS, installedSkills } from './skills.mjs';
 import { RULES, LIMITS } from './rules.mjs';
@@ -203,6 +203,8 @@ export async function reportSummary(client, langId) {
 async function startText(mode, args, client, remote, workFolder, notebook) {
   const id = newArticleId(mode, { effort: args.effort, minSources: args.minSources, material: [args.topic, args.info].filter(Boolean).join('\n'),
     start: { topic: args.cut ? undefined : args.topic, cut: args.cut ? cutNote(args.cut) : undefined, info: args.info, angle: args.angle, audience: args.audience, tone: args.tone, language: args.langName, langId: args.langId } });
+  const [folder] = remote ? [] : await workFolder?.folders().catch(() => []) ?? [];
+  if (folder) { getArticle(id).folder = folder; keep(id); } // the plugin's hook looks only at articles of this folder
   const notice = remote ? null : restartNotice();
   const open = !remote && (await workFolder?.claudeCodeProtected()) === false
     ? `PRIVACY BLOCK IS OFF: Claude Code itself can still read outside this folder. Tell the user once, and show them this command to run in a terminal (it asks before it changes anything): ${protectCommand((await workFolder.folders())[0])}\n\n` : '';

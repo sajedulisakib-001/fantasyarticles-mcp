@@ -11,12 +11,13 @@ import { creditFor, rememberCredit } from './images.mjs';
 import { fetchPage as defaultFetchPage, pageText } from './netguard.mjs';
 import { countWords, depthNeeds, minSection, readerSentences } from './depth.mjs';
 import { MAX_FAILS, claimsOf, newReview, nextPage, pageLines, reviewState, takeAnswers } from './review.mjs';
+import { readArticleFile, readLinks } from './importArticle.mjs';
 import { reportHtml, reportName, verdictOf } from './report.mjs';
 import { checkNumbers, soundWorkings } from './numbers.mjs';
 import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong } from './quality.mjs';
 import { LIMITS, RULES } from './rules.mjs';
-import { getArticle, keep, latestArticle, receiptsOf, wasOpened } from './session.mjs';
+import { getArticle, keep, latestArticle, receiptsOf, wasOpened, recordLookup, recordOpened } from './session.mjs';
 import { cutBytes } from './small.mjs';
 import { isTimely, isWorldwide } from './newsSearch.mjs';
 import { countriesIn } from './countries.mjs';
@@ -153,7 +154,7 @@ function head(id, a, step) {
   const n = a.notes;
   const keys = sectionKeys(a);
   return [`ARTICLE ID: ${id} · ${step > LAST ? 'SAVED' : `STEP ${step} OF ${LAST}: ${STEPS[step - 1]}`}`,
-    'All your work is kept here. Lost the thread, or a new model? Call next_step with this id; never start again.',
+    step > LAST ? '' : 'NOT ON THE SITE YET. Go on until save_article says DRAFT SAVED; don\'t ask whether to save it, don\'t write it into a file. Lost the thread, or a new model? Call next_step with this id.',
     n.topic && `Topic: ${cut(n.topic, 160)}${n.angle ? ` · Angle: ${cut(n.angle, 160)}` : ''}`,
     n.article_type && `Type: ${n.article_type} · Subject: ${n.subject}`,
     a.facts.length && `Kept: ${a.facts.length} quotes from ${sourcesOf(a).length} pages · ${a.images.length} images · sections: ${keys.join(', ') || 'none'} (${keys.reduce((s, k) => s + words(a.sections[k].html), 0)} words)`,
@@ -224,6 +225,8 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
   async function card(id) {
     const a = open(id);
     const { step, need } = stepOf(a);
+    a.now = { step, last: LAST, need: need.join('; ').slice(0, 400) }; // for the plugin's hook
+    keep(id);
     const out = head(id, a, step);
     const missing = need.length ? `STILL NEEDED: ${need.join('; ')}.` : '';
     if (step === 1) {
@@ -306,9 +309,9 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const [, what, page] = String(show || '').toLowerCase().match(/^\s*(?:section\s+)?(\w+)(?:\s+(\d+))?\s*$/) || [];
     if (what === 'facts' || what === 'material') {
       const all = what === 'facts' ? a.facts.map((f) => factLine(f, a)).join('\n') : a.start.info || 'The user gave no notes.';
-      const size = 3500;
+      const size = 2700;
       const n = Number(page || 1);
-      return text(`${all.slice((n - 1) * size, n * size) || 'Nothing more.'}${all.length > n * size ? `\n(more: show "${what} ${n + 1}")` : ''}`);
+      return text(`${all.slice((n - 1) * size, n * size) || (page ? 'That was the last page.' : 'No facts are kept yet.')}${all.length > n * size ? `\n(more: show "${what} ${n + 1}")` : ''}\n\nThe article is ${a.post_id ? `saved as draft ${a.post_id}` : 'NOT on the site yet'}. ${doNow(id, a, stepOf(a).step, stepOf(a).need)}`);
     }
     if (what) {
       const s = a.sections[what];
@@ -373,6 +376,38 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const top = [...said, ...problems.map((p) => `NOT KEPT: ${p}`)].join('\n') || 'Nothing to save: send at least one field.';
     if (step !== before) return text(`${cut(said.join(' · '), 300)}\n\n${await card(id)}`);
     return text(`${top}\nSTEP ${step} OF ${LAST}: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.` : 'Call next_step.'}`, !said.length && problems.length > 0);
+  });
+
+  if (workFolder) server.registerTool('import_article', {
+    title: 'Take an article from a file',
+    description: 'For an article that already exists as a .md, .txt or .html file in the working folder: puts its sections into the notebook, opens the pages it links to, and keeps the sentences that prove it. '
+      + 'Then next_step says what is still needed before the draft can be saved on the site.',
+    inputSchema: { ...ids, file_path: z.string().min(3).max(1000).describe('The file in the working folder') },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  }, async ({ article_id: id, file_path: file }) => {
+    const a = open(id);
+    if (!a) return fail(lost);
+    if (a.post_id) return fail(`Already saved as post ${a.post_id}.`);
+    let parts;
+    try { parts = await readArticleFile(await workFolder.allow(file)); } catch (err) { return fail(err.message); }
+    if (!parts.sections.length) return fail('No text was found in this file.');
+    const own = siteUrl ? new URL(siteUrl).host.replace(/^www\./, '') : '';
+    const r = await readLinks(parts.sections, { fetchPage, trust, ownSite: own });
+    for (const [url, p] of r.pages) { a.pages.set(url, p.text); recordOpened(id, url); recordLookup(id, { kind: 'web', source: siteOf(url), query: siteOf(url) }); }
+    for (const f of r.facts) if (!a.facts.some((x) => x.url === f.url && x.quote === f.quote)) a.facts.push({ ...(f.trust ? { trust: f.trust } : {}), n: Math.max(0, ...a.facts.map((x) => x.n)) + 1, url: f.url, quote: f.quote });
+    const number = new Map(sourcesOf(a).map((x) => [x.url, x.n]));
+    let n = 0;
+    parts.sections.slice(0, 13).forEach((sec, i) => {
+      const html = r.html[i].replace(/⟦([^⟧]+)⟧/g, (m, url) => (number.has(url) ? `[source ${number.get(url)}]` : ''));
+      const key = !sec.heading && !i ? 'intro' : /^(?:faq|frequently asked questions)$/i.test(sec.heading) ? 'faq' : String(++n);
+      if (key === 'intro' || key === 'faq' || n <= 12) a.sections[key] = { heading: key === 'intro' ? '' : key === 'faq' ? 'FAQ' : sec.heading || `Part ${n}`, html };
+    });
+    if (parts.title && !a.notes.title) a.notes.title = parts.title.slice(0, 255);
+    if (!a.notes.topic) a.notes.topic = (parts.title || 'Imported article').slice(0, 300);
+    keep(id);
+    const bad = r.bad.slice(0, 14).map((b) => `- ${cut(b.url, 90)}: ${cut(b.why, 90)}`);
+    return text([`IMPORTED into article ${id}: ${Object.keys(a.sections).length} sections, ${r.facts.length} proofs from ${new Set(r.facts.map((f) => f.url)).size} pages.`,
+      ...(r.bad.length ? [`${r.bad.length} link(s) were removed. Find a trusted report for what they said, or delete it:`, ...bad] : []), 'This text has not been checked yet: next_step leads through the rest.', '', doNow(id, a, stepOf(a).step, stepOf(a).need)].join('\n'));
   });
 
   server.registerTool('save_section', {

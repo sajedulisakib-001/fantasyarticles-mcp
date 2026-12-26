@@ -32,7 +32,7 @@ const BASE_INSTRUCTIONS =
       + 'If you also have the context-mode tools, use ctx_search or ctx_resume for other large output; the article itself is in the notebook. get_playbook returns all the rules (long). The same content is in the prompts article_of_the_day / write_my_article '
       + 'and the resources fantasyarticles://playbook…, for apps that show them. '
       + `${RULES.requiredSkills.text} `
-      + `${RULES.workingFolder.text} ${RULES.effort.text} ${RULES.paid.text} `
+      + `${RULES.savedIsDone.text} ${RULES.workingFolder.text} ${RULES.effort.text} ${RULES.paid.text} `
       + `${RULES.reportOnly.text} ${RULES.checkedOnly.text} ${RULES.noOwnCsv.text} When the site can't be reached, `
       + 'upload_image keeps the image, check_article still works, and create_post saves a CSV. '
       + `Choose optional skills per article as get_playbook part skills describes. ${RULES.optionalSkills.text} `

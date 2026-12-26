@@ -4,6 +4,8 @@ Use this when the user asks for an article about something they chose, often wit
 notes, links, experience or opinions. Their topic and material come first. The content report and
 the article-of-the-day playbook shape how it is written, not what it is about.
 
+An article is finished only when save_article says DRAFT SAVED. The user's request for an article includes saving it as a draft on their site: never ask whether to save it, and never write the article into a file instead.
+
 ## 1. Understand what the user gave you
 
 Sort the user's material into:
