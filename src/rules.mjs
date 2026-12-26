@@ -1,7 +1,7 @@
 // The one place for rules and limits that appear in more than one text (server instructions, checklist, playbook,
 // setup files, tool descriptions). Code imports them from here. Markdown files quote them word for word, and
 // tests/mcp/rules.test.mjs fails when a copy is missing or changed, or when a text contradicts a rule.
-import { REQUIRED_SKILLS_QUESTION } from './skills.mjs';
+import { SKILLS_RULE } from './skills.mjs';
 
 /** What an article must reach. Balanced is the default; the user can ask for more, never less. */
 export const EFFORT = {
@@ -31,8 +31,8 @@ export const SETUP_FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md', '.github/copi
 /** id → the exact wording, and every place that must carry it ("instructions" and "checklist" are built in code). */
 export const RULES = {
   requiredSkills: {
-    text: REQUIRED_SKILLS_QUESTION,
-    in: ['checklist', 'playbook/skills.md', 'playbook/setup.md'],
+    text: SKILLS_RULE,
+    in: ['instructions', 'checklist', 'playbook/skills.md', 'playbook/setup.md'],
   },
   optionalSkills: {
     text: 'Install no optional skill without the user\'s yes.',

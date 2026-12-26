@@ -207,8 +207,8 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
     description: 'Required before create_post (and before update_post changes content). Opens every source page and checks that '
       + `your quote really appears there, that enough sources (at least ${LIMITS.sources} from ${LIMITS.sites} different sites) are verified, opened with read_source and linked in the article, that every number is on a source page, `
       + 'that the research receipts are enough, '
-      + 'that every image came from upload_image (licence and credit known) and was looked at, that the 4 required skills are installed '
-      + 'and the humanizer was run (skills_used, required_skills_installed), the length, the rules of the article type ' + `(history and biography: real dates; news: the date; `
+      + 'that every image came from upload_image (licence and credit known) and was looked at, that '
+      + 'the humanizer was run (skills_used), the length, the rules of the article type ' + `(history and biography: real dates; news: the date; `
       + 'fact check: a verdict; health and money: not-advice line), and that the site has no post with the same title. '
       + `Gives a quality score (at least ${LIMITS.score} of 100 is needed) and returns errors to fix, or a verification_id. `
       + 'For each source give the page URL and one sentence copied EXACTLY from that page (20–300 characters) that supports your text.',
@@ -239,7 +239,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
       skills_used: z.array(z.object({ name: z.string().min(1).max(100), purpose: z.string().max(300).optional() })).max(20).optional()
         .describe('Skills you used for this article and what for'),
       required_skills_installed: z.array(z.string().min(1).max(100)).max(20).optional()
-        .describe('The required skills you confirmed are installed: humanizer, find-skills, content-strategy, copywriting'),
+        .describe('Not needed any more: the required skills come with this MCP'),
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, safe(async (a) => {

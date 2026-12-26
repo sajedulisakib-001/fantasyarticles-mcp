@@ -86,7 +86,7 @@ export async function main(argv, log = console.log) {
       // The key only opens the stand-in site. An empty settings file keeps the user's real site and keys out.
       await writeFile(join(work, 'empty.env'), '');
       await writeFile(config, JSON.stringify({ mcpServers: { fantasyarticles: { command: process.execPath, args: [join(serverDir, 'src', 'server.mjs')],
-        env: { SITE_URL: site.url, AI_API_TOKEN: 'benchmark-token-for-the-stand-in-site-only', MCP_ENV_FILE: join(work, 'empty.env') } } } }, null, 1));
+        env: { SMALL_CONTEXT: 'off', SITE_URL: site.url, AI_API_TOKEN: 'benchmark-token-for-the-stand-in-site-only', MCP_ENV_FILE: join(work, 'empty.env') } } } }, null, 1));
       const r = await run(o.agent, ['-p', '--output-format', 'stream-json', '--verbose', '--model', o.model, '--max-budget-usd', String(budget),
         '--mcp-config', config, '--strict-mcp-config', '--allowedTools', 'mcp__fantasyarticles,WebSearch,WebFetch,Skill,Read'], {
         cwd: work, timeoutMs: Number(o.minutes) * 60_000, env: process.env,

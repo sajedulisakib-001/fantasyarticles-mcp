@@ -155,16 +155,8 @@ test('sources_must_be_linked_in_the_article', async () => {
   assert.ok(d.errors.some((e) => e.includes('https://uni.example/brains')), JSON.stringify(d.errors));
 });
 
-test('required_skills_must_be_installed_and_humanizer_used', async () => {
-  // A missing required skill fails, and the error names it and points to the Yes/No question.
-  const missing = await check({ required_skills_installed: ['humanizer', 'find-skills', 'content-strategy'] });
-  assert.equal(missing.passed, false);
-  assert.ok(missing.errors.some((e) => e.includes('copywriting') && /Yes\/No/.test(e)), JSON.stringify(missing.errors));
-  assert.equal((await check({ required_skills_installed: undefined })).passed, false);
-  // Install names and any case are fine.
-  const names = await check({ required_skills_installed: ['blader/humanizer', 'vercel-labs/skills@find-skills',
-    'coreyhaines31/marketingskills@content-strategy', 'Copywriting'] });
-  assert.equal(names.passed, true, JSON.stringify(names.errors));
+test('the_humanizer_must_be_used_and_nothing_has_to_be_installed', async () => {
+  assert.equal((await check({ required_skills_installed: undefined })).passed, true);
   // The humanizer must have been run on the draft.
   const noHumanizer = await check({ skills_used: [{ name: 'copywriting', purpose: 'headline' }] });
   assert.equal(noHumanizer.passed, false);

@@ -5,31 +5,22 @@ This file says which skills are required, how to choose the optional ones, and w
 
 ## Required skills
 
-**humanizer**, **find-skills**, **content-strategy** and **copywriting** must be installed before any article.
-They are free, need no API keys, and have MIT licences (install commands below).
+The four required skills (humanizer, find-skills, content-strategy and copywriting) come with this MCP: never ask the user to install them. If your app doesn't show one, read it with get_playbook, part "humanizer", "find-skills", "content-strategy" or "copywriting".
 
-Before every article, check your skills list (or run `npx skills list`). If any of the four is missing, ask the
-user exactly this, as a Yes/No choice (your app's question tool with the two options Yes and No; otherwise a
-message ending in "Yes / No"), and wait for the answer before doing anything else:
+They are included unchanged, with their MIT licences (`skills/<name>`). Their pages mention extra reference files that are not
+included; the main text is enough.
 
-> FantasyArticles needs 4 skills to write articles: humanizer, find-skills, content-strategy and copywriting. These are the most important skills and must be installed: without them I will not write any article. Install them now?
-
-- **Yes:** set them up yourself, as "Installing the required skills" below describes, then start the article.
-- **No:** stop. Write no article. Tell the user that articles need these skills and they can say Yes any time.
-
-`check_article` refuses an article unless all four are listed in `required_skills_installed` and the
-humanizer was run on the final draft (listed in `skills_used`).
+`check_article` and `save_article` refuse an article unless the humanizer was run on the final draft (listed in `skills_used`).
 
 **Using a skill means following it.** A skill counts as used only if you opened its SKILL.md (or your
 app loaded it) and followed it for this article. A skill installed during this session may not be loaded by
 your app until a restart: open its SKILL.md from the skills folder (`.agents/skills/<name>/SKILL.md`) and
 follow it. If the user asks whether you used a skill, say exactly what you did, and never claim more.
 
-## Installing the required skills
+## Installing an optional skill
 
 Do the whole setup yourself. Ask before anything that changes the computer outside this project, and hand
-over to the user only what you can't do. Never write the article without the four skills: no "manual
-humanizer" or "the skills' logic by hand" instead.
+over to the user only what you can't do. An article never waits for an optional skill: when it can't be installed, go on without it and say so.
 
 1. **Check what's needed first.** Run `node -v`, `npx -v` and `git --version`. The `skills` installer needs a
    recent Node (22.20 or newer when this was written; an npm `EBADENGINE` warning names the exact version it
@@ -66,7 +57,7 @@ humanizer" or "the skills' logic by hand" instead.
    - **Something else is missing** (Node, git, internet access, permission to write the folder): say what's
      missing and the exact steps for their system, and ask them to tell you when it's done.
    - When they say it's done, check again (step 5) and carry on from where you stopped.
-8. **Finish with a short report:** each required skill and where it's installed, and anything the user still
+8. **Finish with a short report:** each skill and where it's installed, and anything the user still
    has to do (for example restart the app).
 
 ## Choose the optional skills for one article
@@ -125,7 +116,7 @@ installing: repositories change.
 
 `npx skills add` installs a skill for the AI apps it finds on this computer (Claude Code, Codex,
 Cursor, Gemini CLI, Antigravity, VS Code and others); use its `-a` option to pick one. Apps without
-skill support (for example ChatGPT) can't install the required skills, so they can't write articles.
+skill support (for example ChatGPT) can't use optional skills; they read the required ones with `get_playbook`.
 
 | Skill | Source and licence | Install |
 |---|---|---|

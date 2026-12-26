@@ -8,7 +8,7 @@ import { protectCommand } from './protect.mjs';
 import { isSmall } from './small.mjs';
 import { newArticleId, targetsFor } from './session.mjs';
 import { restartNotice } from './update.mjs';
-import { REQUIRED_SKILLS_QUESTION } from './skills.mjs';
+import { REQUIRED_SKILLS } from './skills.mjs';
 import { RULES, LIMITS } from './rules.mjs';
 
 export const PLAYBOOK_DIR = fileURLToPath(new URL('../playbook/', import.meta.url));
@@ -46,7 +46,7 @@ const message = (text) => ({ role: 'user', content: { type: 'text', text } });
 /** Parts of the playbook, by the name the get_playbook tool uses. */
 const PARTS = { article: 'article-of-the-day.md', setup: 'setup.md', skills: 'skills.md', your_article: 'your-article.md',
   subjects: 'subjects.md', article_types: 'article-types.md', images: 'images.md', csv_template: 'examples/csv_template.csv',
-  csv_example: 'examples/csv_example.csv' };
+  csv_example: 'examples/csv_example.csv', ...Object.fromEntries(REQUIRED_SKILLS.map((n) => [n, `../skills/${n}/SKILL.md`])) };
 
 const TODAY_RULE = () => `TODAY IS ${today()}. What you remember may be older: search. Do one step, call next_step, do the next. The server keeps your work, so never send or repeat the whole article.`;
 /** Today on this computer's own clock (not UTC, which can still be yesterday). */
@@ -89,17 +89,7 @@ function checklist(firstStep, { effort, minSources } = {}) {
     `TODAY IS ${today()}. What you remember may be older than that: search, don't rely on memory.`,
     'CHECKLIST — do every step, in this order. The server refuses to save an article that skips the checks.',
     `PRIVACY: ${RULES.workingFolder.text}`,
-    '0. REQUIRED SKILLS, before anything else: humanizer, find-skills, content-strategy and copywriting must be installed. '
-      + 'Check your skills list (or run `npx skills list`) first. If all four are there, ask nothing and go on. If any is missing, ask the user exactly this as a Yes/No choice '
-      + '(your app\'s question tool with the two options Yes and No; otherwise a message ending in "Yes / No"), and wait for '
-      + 'the answer before doing anything else:\n'
-      + `   "${REQUIRED_SKILLS_QUESTION}"\n`
-      + '   Yes: set them up yourself as get_playbook part "skills", section "Installing the required skills", describes: check '
-      + 'node, npx and git first; ask with a warning before changing anything outside this project; install one skill at a time '
-      + 'and check each is really there. If your app blocks a command or something is missing, don\'t work around it: tell the '
-      + 'user exactly what to do, wait until they say it\'s done, then check again and go on. No: stop and write no article; '
-      + 'tell the user articles need these skills and they can say Yes any time. Never write the article without the four '
-      + 'skills. An app that cannot install skills cannot write articles.',
+    `0. REQUIRED SKILLS: ${RULES.requiredSkills.text}`,
     `1. TOPIC: ${firstStep} Use find_trends together with your own web search. Use the subject map (get_playbook part "subjects") to cover every field over time, `
       + 'then choose the article type and read its rules (get_playbook part "article_types"): history and origin stories, '
       + 'biographies, explainers, news, fact checks, how-tos, lists, comparisons, guides. '
@@ -108,8 +98,7 @@ function checklist(firstStep, { effort, minSources } = {}) {
       + 'humanizer on the final draft). List what else this article needs (recent opinions, deep research, data, an image …): '
       + 'use installed skills that fit, offer optional ones from get_playbook part "skills"; if nothing listed fits, search '
       + `with find-skills. ${RULES.optionalSkills.text} ${RULES.skillUsed.text} `
-      + 'A skill installed in this session may not be loaded yet: open its SKILL.md '
-      + 'from the skills folder. Write down every skill you use: check_article asks for them.',
+      + 'Write down every skill you use: check_article asks for them.',
     `3. RESEARCH (effort: ${need.effort}): at least ${need.sources} trustworthy sources from ${need.sites} different sites, found with your own web search and `
       + `at least ${need.lookups} lookups of ${need.kinds} kinds with the research tools, always with the ARTICLE ID (the kinds are trends, papers, books, encyclopedia, news and so on: `
       + 'find_trends is one kind, and each group of sources in research is another; market_data is only for money topics). Sources to trust ('
@@ -125,7 +114,7 @@ function checklist(firstStep, { effort, minSources } = {}) {
     '6. CATEGORY: list_categories and choose the best fit. If none fits, create_category (as a subcategory of the closest '
       + 'existing category, named as in the subject map) and tell the user; if the key may not create categories, use the closest one.',
     `7. CHECK: ${RULES.verifyAll.text} Then call check_article with the ARTICLE ID above, title, article_type, subject, content, seo (focus_keyword, meta_title, meta_description, slug), image_id, images_checked, sources (url + exact quote), `
-      + 'derived_numbers, skills_used and required_skills_installed. Fix every error and check '
+      + 'derived_numbers and skills_used. Fix every error and check '
       + 'again until it passes; it returns a quality score and a verification_id. Fix the article, never the wording around a problem. When it asks for the review, call review_article and follow it to the end (best with a fresh subagent), then check again.',
     '8. SAVE: create_post with exactly the checked title and content, the image_id and the verification_id (changing anything means '
       + 'checking again). If the site can\'t be reached, still do every step: upload_image keeps the image, check_article works, and '
@@ -162,7 +151,7 @@ export function myArticleText({ topic, info, angle, audience, tone, langId, lang
     '',
     cut ? 'Write the article for FantasyArticles that the user asked for.' : 'Write an article for FantasyArticles on the user\'s chosen topic, from the material below.',
     'Follow "Your own article" first, then the article-of-the-day playbook from step 3, including its gates and hard rules.',
-    'Before researching, make sure the required skills are installed (checklist step 0), then choose any optional skills '
+    'Before researching, choose any optional skills '
       + 'for this article as the skills part of the playbook describes (get_playbook part "skills", or '
       + 'fantasyarticles://playbook/skills): use installed ones, offer listed ones, search with find-skills when nothing fits. '
       + RULES.optionalSkills.text,
@@ -279,14 +268,15 @@ export function registerPlaybook(server, { client, remote = false, workFolder, n
       + 'history, biography, explainer, news, fact check, how-to, list, comparison and guide articles; "setup": first-time setup; '
       + '"images": finding, checking, editing and placing images, and the image tools the user can choose; '
       + '"csv_template" and "csv_example": the Admin → Bulk Post Upload CSV format (columns in order, and two example rows). '
+      + '"humanizer", "find-skills", "content-strategy", "copywriting": the four required skills, page by page. '
       + 'Read "article" before writing any post.',
-    inputSchema: { part: z.enum(['article', 'your_article', 'skills', 'setup', 'subjects', 'article_types', 'images', 'csv_template', 'csv_example'])
+    inputSchema: { part: z.enum(['article', 'your_article', 'skills', 'setup', 'subjects', 'article_types', 'images', 'csv_template', 'csv_example', ...REQUIRED_SKILLS])
       .describe('Which part of the playbook'),
       page: z.number().int().min(1).max(20).optional().describe('One small page of it at a time (1, 2, 3 …)') },
     annotations: readOnly,
   }, async ({ part, page }) => {
     const whole = read(PARTS[part]);
-    if (!page && !isSmall()) return textResult(whole);
+    if (!page && !isSmall() && !REQUIRED_SKILLS.includes(part)) return textResult(whole);
     const pages = whole.match(/[\s\S]{1,3400}(?:\n|$)|[\s\S]{1,3400}/g) || [''];
     const n = Math.min(page || 1, pages.length);
     return textResult(`${pages[n - 1]}${n < pages.length ? `\n(page ${n} of ${pages.length}: call again with page ${n + 1})` : ''}`);

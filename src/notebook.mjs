@@ -20,7 +20,7 @@ import { getArticle, keep, latestArticle, receiptsOf, wasOpened } from './sessio
 import { cutBytes } from './small.mjs';
 import { sectionHtml } from './smallHtml.mjs';
 import { sentencesOf } from './sentences.mjs';
-import { REQUIRED_SKILLS_QUESTION, missingRequiredSkills, skillName } from './skills.mjs';
+import { skillName } from './skills.mjs';
 import { ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
 import { STRONG_SUBJECTS, STRONG_TYPES, checkArticle, datesIn, withoutExamples } from './verify.mjs';
 
@@ -65,8 +65,6 @@ export function stepOf(a) {
   if (!n.topic) need.push('topic');
   if (!n.article_type) need.push('article_type');
   if (!n.subject) need.push('subject');
-  const skills = missingRequiredSkills(n.required_skills_installed);
-  if (skills.length) need.push(`required_skills_installed (${skills.join(', ')})`);
   if (need.length) return { step: 1, need };
   const r = receiptsOf(a);
   const counting = countingSources(sourcesOf(a));
@@ -159,6 +157,20 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     }
     return a.pages.get(url);
   };
+  /** One call to make now, ready to fill in: weak models follow an example better than a rule. */
+  function doNow(id, a, step, need) {
+    const n = a.notes;
+    const say = (tool, args, more = '') => `DO NOW: call ${tool} with ${JSON.stringify({ article_id: id, ...args })}${more}. If you don't see the tool ${tool}, search your app's tools for "${tool}" first.`;
+    if (step === 1) return say('save_notes', { ...(n.topic ? {} : { topic: '…' }), ...(n.angle ? {} : { angle: 'what this article gives that others do not' }), article_type: 'explainer', subject: 'technology' }, ' (choose the right article_type and subject)');
+    if (step === 2) return a.opened.size > sourcesOf(a).length ? say('save_notes', { keep: [{ url: 'the page you read', sentence: 12, why: 'what it proves' }] }) : say('research', { query: '2 to 5 words', sources: ['wikipedia', 'openalex', 'crossref'] }, ', then read_source on a good page');
+    if (step === 3) return say('save_notes', Object.fromEntries(need.filter((f) => /^[a-z_]+$/.test(f)).map((f) => [f, f === 'tags' ? ['…', '…', '…'] : f === 'category_id' ? 0 : '…'])));
+    if (step === 4) return 'DO NOW: call find_images with {"query":"1 to 3 words"}, then fetch_image, then upload_image.';
+    if (step === 5) { const key = ['intro', '1', '2', '3', '4', '5', '6', 'faq'].find((k) => !a.sections[k]) || '1'; return say('save_section', { section: key, ...(/^\d$/.test(key) ? { heading: n.outline?.[Number(key) - 1] || '…?' } : {}), content: '…' }); }
+    if (step === 6) return say('save_notes', { skills_used: ['humanizer', 'copywriting'] }, ', after you improved the sections');
+    if (step === 7) return say('review_article', {});
+    return step === LAST ? say('save_article', {}) : '';
+  }
+
   const quietly = async (fn, other = '') => { try { return await fn(); } catch { return other; } };
 
   async function categoryLines() {
@@ -193,12 +205,12 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       if (a.start.langId) out.push(`Write for lang_id ${a.start.langId}: pass it to list_posts.`);
       for (const k of ['angle', 'audience', 'tone']) if (a.start[k]) out.push(`The user's ${k}: ${cut(a.start[k], 150)}`);
       if (a.start.info) out.push(`The user's own notes (use and check them; next_step show "material" gives all): ${cut(a.start.info, 500)}`);
-      out.push(`1. Skills: humanizer, find-skills, content-strategy and copywriting must be installed. If all are there, ask nothing. If one is missing, ask the user "${REQUIRED_SKILLS_QUESTION}" (Yes / No). No: stop. Yes: get_playbook part "skills" says how.`);
+      out.push('1. Skills: nothing to install. Use content-strategy (get_playbook part "content-strategy" when your app doesn\'t show it) for the topic and angle.');
       if (!a.start.topic) {
         out.push('2. Topic: find_trends and your own web search show what people look up now. Take one clear question with good sources, on a subject the site has little about, that list_posts shows we don\'t have yet.');
         out.push(cut(await quietly(() => report(client, a.start.langId)), 700));
       } else out.push('2. Angle: find what the top results leave out.');
-      out.push(`3. save_notes: topic, angle (what this article gives that others don't), article_type (${ARTICLE_TYPES.join(', ')}), subject (one of its list), required_skills_installed.`);
+      out.push(`3. save_notes: topic, angle (what this article gives that others don't), article_type (${ARTICLE_TYPES.join(', ')}), subject (one of its list).`);
       out.push(`${RULES.religion.text} ${RULES.workingFolder.text}`);
     } else if (step === 2) {
       out.push(missing);
@@ -208,7 +220,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       out.push(`Rules of this type: ${typeRules(a.notes.article_type)}`);
       if (a.facts.length) out.push('Kept so far:', ...a.facts.slice(-6).map((f) => cut(factLine(f, a), 170)));
     } else if (step === 3) {
-      out.push(missing, 'Use the copywriting skill. save_notes:');
+      out.push(missing, 'Use the copywriting skill (or get_playbook part "copywriting"). save_notes:');
       out.push('- focus_keyword: the 2 to 5 words a reader would type. Its words must be in title, meta_title, meta_description, slug and the first 100 words.');
       out.push('- terms: the words a beginner may not know, each with its meaning in plain words: [{term, meaning}].\n- title 50 to 65 characters, true, no clickbait; meta_title 25 to 60; meta_description 120 to 160; slug like "why-time-slows-down"; summary 1 to 2 sentences (at least 40 characters); 3 to 6 tags; category_id.');
       out.push('- outline: the questions of your sections, in order: 6 to 8 for an explainer, history, biography or guide (1,500 words), 4 to 6 for the others. Start with what the thing is, then why, how, and what it means for the reader.');
@@ -228,7 +240,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       out.push('FACTS (all: next_step show "facts"):');
       for (const f of a.facts) { const l = factLine(f, a); if (Buffer.byteLength(`${out.join('\n')}${l}`) > CARD_MAX - 60) break; out.push(l); }
     } else if (step === 6) {
-      out.push(missing, 'Open the humanizer skill\'s SKILL.md. Then for each section: next_step show "section 1" gives its text; rewrite what sounds machine-made, without changing facts, numbers or [marks]; save_section again with the same section name.');
+      out.push(missing, 'Use the humanizer skill (or read get_playbook part "humanizer", page 1, 2, 3 …). In short: no "not X, it\'s Y", no forced groups of three, no dramatic one-line endings, few dashes, no inflated words, no sentence that only announces the next one; vary the length of sentences. For each section: next_step show "section 1" gives its text; rewrite what sounds machine-made, without changing facts, numbers or [marks]; save_section again with the same section name.');
       out.push(`Sections: ${sectionKeys(a).join(', ')}. When all are done: save_notes skills_used ["humanizer", "copywriting", …], only the skills you really used.`);
     } else if (step === 7) {
       out.push(missing);
@@ -243,7 +255,8 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     } else {
       out.push(`The draft is saved as post ${a.post_id}.${a.report ? ` CHECK REPORT for the user: ${a.report.verdict}. Give them this file to open in a browser: ${a.report.path}. Say only this verdict, never your own opinion of the quality.` : ''} Tell the user its id and title, the sources, the images and the skills you used, and that they publish it in the admin. If you have create_social_image, offer a picture for Facebook and Instagram. ${RULES.reportOnly.text}`);
     }
-    return out.filter(Boolean).join('\n');
+    const now = doNow(id, a, step, need);
+    return now ? `${cutBytes(out.filter(Boolean).join('\n'), CARD_MAX - Buffer.byteLength(now) - 2)}\n${now}` : out.filter(Boolean).join('\n');
   }
 
   server.registerTool('next_step', {
@@ -269,6 +282,12 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       if (!s) return fail(`There is no "${what}". Sections: ${sectionKeys(a).join(', ') || 'none yet'}.`);
       return { content: [{ type: 'text', text: `Section "${what}"${s.heading ? `, heading: ${s.heading}` : ''}\n${s.html}` }] };
     }
+    // The same question again and again changes nothing: say so, shorter each time, with the one call that helps.
+    const now = createHash('sha256').update(JSON.stringify([a.notes, a.facts.length, a.lookups.length, a.opened.size, a.images.length, Object.values(a.sections).map((s) => s.html), Object.keys(a.review?.verdicts || {}).length, a.review?.read, a.post_id])).digest('hex');
+    a.asked = a.asked?.state === now ? { state: now, times: a.asked.times + 1 } : { state: now, times: 1 };
+    keep(id);
+    const { step, need } = stepOf(a);
+    if (a.asked.times >= 3 && step <= LAST) return fail(`STOP CALLING next_step: you called it ${a.asked.times} times and nothing was saved in between, so the answer stays the same (article ${id}, step ${step} of ${LAST}, still needed: ${cut(need.join('; '), 400) || 'nothing'}).\n${doNow(id, a, step, need)}\nIf you can't do that, tell the user in one sentence what stops you, and end your turn.`);
     return text(await card(id));
   });
 
@@ -283,7 +302,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
       drop: z.array(z.number().int()).max(40).optional().describe('Numbers of kept facts to remove'),
       topic: short(300), angle: short(500),
       article_type: z.enum(ARTICLE_TYPES).optional(), subject: z.enum(SUBJECTS).optional(),
-      required_skills_installed: z.array(z.string().max(100)).max(20).optional(), skills_used: z.array(z.string().max(100)).max(20).optional(),
+      skills_used: z.array(z.string().max(100)).max(20).optional(),
       title: short(255), focus_keyword: short(80, 2), meta_title: short(255), meta_description: short(500), slug: short(255),
       summary: short(1000, 40), category_id: z.number().int().positive().optional(), tags: z.array(z.string().min(1).max(50)).min(LIMITS.tagsMin).max(LIMITS.tagsMax).optional(),
       terms: z.array(z.object({ term: z.string().min(2).max(60), meaning: z.string().min(5).max(300) })).max(20).optional().describe('Words a beginner may not know; each must be explained where it first appears'),
@@ -497,7 +516,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     const seo = { focus_keyword: n.focus_keyword, meta_title: n.meta_title, meta_description: n.meta_description, slug: n.slug };
     const input = { article_id: id, title: n.title, article_type: n.article_type, subject: n.subject, content, seo, image_id,
       images_checked: shown.map((i) => ({ image_id: Number(i.id), shows: `${i.alt}${i.caption ? `. ${i.caption}` : ''}` })), sources: a.facts.map((f) => ({ url: f.url, quote: f.quote })),
-      derived_numbers: n.derived_numbers, skills_used: (n.skills_used || []).map((name) => ({ name })), required_skills_installed: n.required_skills_installed };
+      derived_numbers: n.derived_numbers, skills_used: (n.skills_used || []).map((name) => ({ name })) };
     const r = await check(input, { client, siteUrl, fetchPage });
     keep(id);
     if (!r.passed) {

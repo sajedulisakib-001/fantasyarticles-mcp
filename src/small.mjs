@@ -2,13 +2,22 @@
 // Small-context mode (npm run small): for models that remember little. The app sends the list of tools with every message,
 // so this mode offers only the tools that writing needs, with short descriptions. The checks stay exactly the same.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { DEFAULT_ENV_FILE, USER_ENV_FILE, isMain } from './env.mjs';
 import { upsertEnv } from './setup.mjs';
 
 export const SMALL_TOOLS = ['update_mcp', 'check_connection', 'start_article', 'next_step', 'save_notes', 'save_section', 'review_article', 'save_article', 'find_trends', 'research', 'read_source',
   'market_data', 'find_images', 'use_web_image', 'fetch_image', 'edit_image', 'upload_image', 'list_posts', 'create_category', 'get_playbook']; // pictures for Facebook and Instagram: in the admin, or with this mode off
 export const isSmall = (env = process.env) => /^(1|on|true|yes)$/i.test((env.SMALL_CONTEXT || '').trim());
+
+/** context-mode cuts long answers of every tool, so with it small mode is on unless the user switched it off (SMALL_CONTEXT=off). */
+export function smallByDefault(env = process.env, home = homedir()) {
+  if ((env.SMALL_CONTEXT || '').trim()) return false;
+  const used = [join(home, '.context-mode'), join(home, '.claude', 'plugins', 'cache', 'context-mode')].some((p) => existsSync(p));
+  if (used) env.SMALL_CONTEXT = 'on';
+  return used;
+}
 
 /** The first sentences of a text, up to a length. */
 export function firstWords(text, max) {
