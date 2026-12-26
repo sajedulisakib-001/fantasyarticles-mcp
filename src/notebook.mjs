@@ -7,6 +7,7 @@ import { articleHtml } from './html.mjs';
 import { creditFor, rememberCredit } from './images.mjs';
 import { fetchPage as defaultFetchPage, pageText } from './netguard.mjs';
 import { checkNumbers } from './numbers.mjs';
+import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong } from './quality.mjs';
 import { LIMITS, RULES } from './rules.mjs';
 import { getArticle, keep, latestArticle, receiptsOf, wasOpened } from './session.mjs';
@@ -184,7 +185,7 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     } else if (step === 5) {
       out.push(missing, `Title: ${a.notes.title} · Focus keyword: ${a.notes.focus_keyword}${a.notes.outline ? ` · Outline: ${cut(a.notes.outline.join(' | '), 400)}` : ''}`);
       out.push('Write ONE section, save_section, then the next. Sections: "intro" (no heading: a surprising fact, then the direct answer, with the keyword in the first 100 words), "1", "2", "3" … (heading = the reader\'s question; 120 to 250 words each), "faq" (3 to 5 questions as ### headings with short answers). The Sources list and all links are made for you.');
-      out.push('Cite with [source N] after the sentence, each source once per paragraph. Put [image N] on its own line. Link 2 of our posts with [post N]. Use only numbers from your facts; for one you calculated, first save_notes derived_numbers. Plain words, short paragraphs, no "delve", "testament to", "in today\'s world".');
+      out.push('Cite with [source N] after the sentence, each source once per paragraph. Put [image N] on its own line. Link 2 of our posts with [post N]. Say facts in your own words: a sentence copied from a page is refused. Use only numbers from your facts; for one you calculated, first save_notes derived_numbers. Plain words, short paragraphs, no "delve", "testament to", "in today\'s world".');
       if (SUBJECT_RULES[a.notes.subject]) out.push(SUBJECT_RULES[a.notes.subject]);
       out.push(`Images: ${a.images.map((i) => `[image ${i.id}]${i.id === featuredOf(a) ? ' (featured, not in the text)' : ''} ${cut(i.alt, 50)}`).join(' | ')}`);
       out.push(`Our posts: ${cut(await quietly(() => ownPosts(a), 'use list_posts'), 480)}`);
@@ -295,7 +296,10 @@ export function registerNotebook(server, { client, siteUrl, fetchPage = defaultF
     if (/<img\b/i.test(html)) fix.push('no img tags: write [image N]');
     const links = [...html.matchAll(/<a\b[^>]*href="(https?:[^"]+)"/gi)].map((m) => m[1]).filter((l) => !sources.some((s) => s.url === l) && !(siteUrl && siteOf(l) === siteOf(siteUrl)));
     if (links.length) fix.push(`these links are not kept sources: ${links.slice(0, 3).join(', ')}`);
-    const pages = (await Promise.all(sources.map((s) => quietly(() => pageOf(a, s.url), null)))).filter(Boolean);
+    const texts = (await Promise.all(sources.map(async (s) => ({ url: s.url, text: await quietly(() => pageOf(a, s.url), null) })))).filter((p) => p.text);
+    const pages = texts.map((p) => p.text);
+    const copied = copiedSentences(html.replace(/\[(?:source|image|post) \d+[^\]]*\]/gi, ' '), texts);
+    if (copied.length) fix.push(copiedMessage(copied));
     const plain = pageText(withoutExamples(html, a.notes.subject).replace(/\[(?:source|image|post) \d+[^\]]*\]/gi, ' '));
     const numbers = checkNumbers(`${title}. ${plain}`, { pages: [...pages, ...a.data], material: a.material, derived: a.notes.derived_numbers });
     if (numbers.unknown.length) fix.push(`these numbers are on none of your kept pages: ${numbers.unknown.slice(0, 12).join(', ')} (use a number from your facts, remove it, or save_notes derived_numbers with the working)`);

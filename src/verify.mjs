@@ -8,6 +8,7 @@ import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
 import { creditFor, imageInfo, imageByUrl } from './images.mjs';
 import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
 import { checkNumbers } from './numbers.mjs';
+import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong, qualityScore } from './quality.mjs';
 import { missingRequiredSkills, skillName } from './skills.mjs';
 import { LIMITS } from './rules.mjs';
@@ -304,6 +305,8 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
 
   // Numbers and dates: each one is on a source page, in the market data, in the user's own material, or worked out from those.
   const pageTexts = (await Promise.all(verified.map((v) => cachedFetch(v.url)))).filter((p) => p.ok).map((p) => p.text);
+  const copied = copiedSentences(content, (await Promise.all(verified.map(async (v) => ({ url: v.url, text: (await cachedFetch(v.url)).text || '' })))));
+  if (copied.length) errors.push(copiedMessage(copied));
   if (type === 'news') {
     const newest = pageTexts.map((t) => newestDate(t)).filter(Boolean).sort().at(-1);
     if (newest && daysSince(newest) > 7) warnings.push(`Your newest source page is from ${newest}. Search the last 7 days again, by country and in the local languages, before you call this up to date.`);
