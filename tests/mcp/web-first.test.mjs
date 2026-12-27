@@ -57,7 +57,7 @@ test('the_server_decides_which_site_is_trusted', async () => {
   assert.equal((await trustOf('https://small-site.example/a', { fetchImpl: answers(12) })).level, 'weak');
   assert.equal((await trustOf('https://old-unknown.example/a', { fetchImpl: answers(0, '2009-01-01') })).level, 'weak');
   assert.equal((await trustOf('https://brand-new.example/a', { fetchImpl: answers(0, new Date(now - 30 * 86400000).toISOString()) })).level, 'refused');
-  assert.equal((await trustOf('https://no-answer.example/a', { fetchImpl: async () => { throw new Error('down'); } })).level, 'weak');
+  assert.equal((await trustOf('https://no-answer.example/a', { fetchImpl: async () => { throw new Error('down'); } })).level, 'unknown');
   assert.equal((await trustOf('https://no-answer.example/a', { fetchImpl: answers(500) })).level, 'trusted', 'a failed check is not remembered');
 });
 

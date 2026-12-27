@@ -291,7 +291,7 @@ export function registerPlaybook(server, { client, remote = false, workFolder, n
     description: 'Start one article: gives its ARTICLE ID and the first small step; next_step gives the others. '
       + 'mode "article_of_the_day": find a topic from current demand and research (or pass topic); '
       + '"my_article": the user\'s own topic and information (topic required; pass their notes as info); '
-      + 'effort and min_sources: raise them when the user wants more sources. '
+      + 'effort: "maximum" when the user wants more sources; min_sources only when the user named a number. '
       + '"setup": first-time setup. Use this when the user asks for an article, before calling create_post.',
     inputSchema: {
       mode: z.enum(['article_of_the_day', 'my_article', 'setup']),
@@ -303,7 +303,7 @@ export function registerPlaybook(server, { client, remote = false, workFolder, n
       lang_id: z.number().int().positive().optional().describe('Language id; defaults to the site language'),
       full: z.boolean().optional().describe('true: the whole playbook at once (about 9,000 tokens), only for models with a very large context'),
       effort: z.enum(['balanced', 'maximum']).optional().describe('How much research: balanced by default; maximum when the user asks for as much as possible'),
-      min_sources: z.number().int().min(1).max(20).optional().describe('When the user asks for a number of sources above the default'),
+      min_sources: z.number().int().min(1).max(20).optional().describe('Only when the user named a number of sources. Never choose one yourself'),
     },
     annotations: readOnly,
   }, async ({ mode, topic, info, angle, audience, tone, lang_id, effort, min_sources: minSources, full }) => {
