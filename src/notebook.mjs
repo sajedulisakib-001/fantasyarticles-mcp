@@ -1,5 +1,6 @@
 // The article's notebook: the server remembers the topic, quotes, sections and pictures, and gives the agent one small step at a
 // time. An agent with a small memory, or another model that takes over in the middle, only has to call next_step.
+import { metaKeywords } from './seo.mjs';
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -17,7 +18,8 @@ import { checkNumbers, soundWorkings } from './numbers.mjs';
 import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong } from './quality.mjs';
 import { LIMITS, RULES } from './rules.mjs';
-import { getArticle, keep, latestArticle, receiptsOf, wasOpened, recordLookup, recordOpened, wasTried } from './session.mjs';
+import { isUnchecked } from './trust.mjs';
+import { getArticle, keep, latestArticle, receiptsOf, sourcesNeeded, wasOpened, recordLookup, recordOpened, wasTried } from './session.mjs';
 import { cutBytes } from './small.mjs';
 import { fitsSearch, isTimely, isWorldwide } from './newsSearch.mjs';
 import { countriesIn } from './countries.mjs';
@@ -118,6 +120,14 @@ export const unusedPages = (a) => {
   return from.filter((s) => !cited.has(s.n)).map((s) => ({ ...s, facts: a.facts.filter((f) => f.url === s.url && isClean(f.quote) && !said.has(f.quote)) })).filter((s) => s.facts.length);
 };
 const plainHeading = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** The next report from news_search that nobody opened yet and whose headline fits: countries without any proof first. */
+export const nextReport = (a) => {
+  if (!a.sweep) return null;
+  const proof = provenIn(a);
+  const all = Object.keys(a.sweep.countries).sort((x, y) => (proof[x]?.length || 0) - (proof[y]?.length || 0));
+  for (const c of all) { const x = onTopic(a, c); if (x) return { ...x, country: c }; }
+  return null;
+};
 /** Two sections with the same heading, or that tell the same numbers again. */
 export const toldTwice = (a) => {
   const list = sectionKeys(a).filter((k) => /^\d+$/.test(k)).map((k) => {
@@ -141,7 +151,11 @@ export function stepOf(a) {
   if (need.length) return { step: 1, need };
   const counting = countingSources(sourcesOf(a).filter((s) => !s.trust || s.trust.level === 'trusted' || isStrong(s.class)));
   const sites = new Set(counting.map((s) => s.site)).size;
-  if (counting.length < a.targets.sources) need.push(`quotes from ${a.targets.sources - counting.length} more good source(s) (videos and social posts don't count, and only one encyclopaedia page does)`);
+  const wanted = sourcesNeeded(a);
+  if (counting.length < wanted) {
+    const waiting = sourcesOf(a).filter((s) => s.trust?.level === 'unknown' && !isStrong(s.class)).length;
+    need.push(`quotes from ${wanted - counting.length} more good source(s) (videos and social posts don't count, and only one encyclopaedia page does)${waiting ? `; ${waiting} kept website(s) are still being checked and may count in a minute` : ''}`);
+  }
   if (worldOf(a)) {
     if (!a.sweep) need.push('news_search with 3 to 6 wordings, to see every country with a report');
     else {
@@ -265,6 +279,8 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       const about = cut(n.topic, 80);
       if (newsOf(a) && !a.sweep) return say('news_search', { queries: ['2 or 3 words for the event', 'the same in other words', 'a third wording'] });
       const quiet = worldOf(a) ? notYet(a)[0] : null;
+      const report = quiet ? null : nextReport(a);
+      if (report) return say('read_source', { url: report.url, find: cut(n.topic, 60) }, ` ("${cut(report.title, 90)}", ${report.country}). Then save_notes keep with 1 to 3 of its sentences`);
       return `DO NOW: search with your app's own web search (WebSearch): "${about}${quiet ? ` ${quiet}` : ''}${newsOf(a) ? ` ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : ''}", then read_source with article_id "${id}" on the best trusted result.${quiet ? ` Afterwards save_notes regions_searched [{"region":"${quiet}","found":"what you found, or nothing"}].` : ''} No web search in your app? Use ${newsOf(a) ? 'news_search' : 'research'} with other words.`;
     }
     if (step === 3) return say('save_notes', Object.fromEntries(need.filter((f) => /^[a-z_]+$/.test(f)).map((f) => [f, f === 'tags' ? ['…', '…', '…'] : f === 'category_id' ? 0 : '…'])));
@@ -299,7 +315,8 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
   const quietly = async (fn, other = '') => { try { return await fn(); } catch { return other; } };
 
   async function categoryLines() {
-    const items = (await client.get('/categories'))?.items || [];
+    const got = await client.get('/categories');
+    const items = Array.isArray(got) ? got : got?.items || []; // the site sends a plain list
     const inside = (p) => items.filter((c) => String(c.parent_id || 0) === String(p));
     const known = new Set(items.map((c) => String(c.id)));
     const top = items.filter((c) => !c.parent_id || !known.has(String(c.parent_id)));
@@ -322,10 +339,25 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     a.file = Object.keys(a.sections).length >= 3 ? null : await localArticle((await workFolder.folders().catch(() => []))[0], a.notes.topic, { not: a.imported || [] }).catch(() => null);
   };
 
+  /** Asks again about websites whose reputation got no answer the last time: a good one must not stay uncounted. */
+  async function settleTrust(a) {
+    if (!trust) return;
+    const open = [...new Set(a.facts.filter((f) => f.trust && isUnchecked(f.trust)).map((f) => f.url))];
+    if (!open.length) return;
+    let timer;
+    const asking = Promise.all(open.map(async (url) => {
+      const t = await trust(url).catch(() => null);
+      if (t) for (const f of a.facts) if (f.url === url) f.trust = t;
+    }));
+    await Promise.race([asking, new Promise((ok) => { timer = setTimeout(ok, 15000); })]);
+    clearTimeout(timer);
+  }
+
   /** The card for the step the article is at. */
   async function card(id) {
     const a = open(id);
     await lookForFile(a);
+    await settleTrust(a);
     const { step, need } = stepOf(a);
     a.now = { step, last: LAST, need: need.join('; ').slice(0, 400), file: a.file || undefined }; // for the plugin's hook
     keep(id);
@@ -487,16 +519,17 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       if (reputation?.level === 'refused' && !isStrong(classFor(k.url, `${a.notes.topic} ${s.text}`))) { problems.push(`${siteOf(k.url)} is not a trusted source (${reputation.why}): find the fact elsewhere.`); continue; }
       const fact = { ...(reputation ? { trust: reputation } : {}), n: Math.max(0, ...a.facts.map((f) => f.n)) + 1, url: k.url, quote: s.text, why: k.why };
       a.facts.push(fact);
-      said.push(`Kept as fact ${fact.n}: "${cut(s.text, 160)}"${isClean(s.text) ? '' : ' (it has menu text in it: take a cleaner sentence of this page if there is one)'}`);
+      said.push(`Kept as fact ${fact.n}: "${cut(s.text, 160)}"${isClean(s.text) ? '' : ' (it has menu text in it: take a cleaner sentence of this page if there is one)'}${reputation?.level === 'weak' && !isStrong(classFor(k.url, `${a.notes.topic} ${s.text}`)) ? ` BUT ${siteOf(k.url)} is little known, so it does NOT count as a source. Open the newspaper, company or official page behind it.` : ''}`);
     }
     for (const x of fields.left_out || []) if (unread(a, x)) { const t = untried(a, x.country); if (!t) { problems.push(`${x.country} can't be left out as unread: you kept proof about it (facts ${provenIn(a)[nameOf(x.country)].join(', ')}). Write about it with save_section.`); continue; } problems.push(`${x.country} can't be left out yet, because there is more to try. Call ${t.tool} with ${JSON.stringify({ article_id: id, ...t.args })}. Then write about it, or say what else the reports are about.`); }
     if (fields.left_out) fields.left_out = fields.left_out.filter((x) => !unread(a, x));
     for (const [k, v] of Object.entries(fields)) if (v !== undefined) { a.notes[k] = ['regions_searched', 'left_out'].includes(k) ? [...(a.notes[k] || []), ...v] : v; said.push(`${k} saved`); }
+    await settleTrust(a);
     keep(id);
     const { step, need } = stepOf(a);
     const top = [...said, ...problems.map((p) => `NOT KEPT: ${p}`)].join('\n') || 'Nothing to save: send at least one field.';
     if (step !== before) return text(`${cut(said.join(' · '), 300)}\n\n${await card(id)}`);
-    return text(`${top}\nSTEP ${step} OF ${LAST}: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.` : 'Call next_step.'}`, !said.length && problems.length > 0);
+    return text(`${top}\nSTEP ${step} OF ${LAST}: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.\n${doNow(id, a, step, need)}` : 'Call next_step.'}`, !said.length && problems.length > 0);
   });
 
   if (workFolder) server.registerTool('import_article', {
@@ -715,7 +748,9 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     const a = open(id);
     if (!a) return fail(lost);
     if (a.post_id) return text(`Already saved as post ${a.post_id}. ${await card(id)}`);
-    if (stepOf(a).step < LAST) return fail(`Not ready.\n${await card(id)}`);
+    await settleTrust(a);
+    const at = stepOf(a);
+    if (at.step < LAST) return fail(`NOT SAVED: save_article is step ${LAST} and the article is at step ${at.step} (${STEPS[at.step - 1]}). Calling it again changes nothing, and a file in the folder is not the article on the site: go on.\nSTILL NEEDED: ${cut(at.need.join('; '), 900)}.\n${doNow(id, a, at.step, at.need)}`);
     const n = a.notes;
     const { content, problems } = await build(a);
     if (problems.length) return fail(`Not saved. Fix first: ${problems.join('; ')}.`);
@@ -736,7 +771,7 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
         ...r.errors.slice(0, 9).map((e) => `- ${cut(e, 330)}`), ...(bad.length ? ['Sources that failed (drop those facts with save_notes and keep others):', ...bad] : [])].join('\n'));
     }
     if (only) return text(`The check passed with ${r.quality.total} of 100 points. Call save_article without check_only to save the draft.`);
-    const saved = await createPost({ title: n.title, content, summary: n.summary, category_id: n.category_id, tags: n.tags, image_id, meta_title: n.meta_title, meta_description: n.meta_description, slug: n.slug, verification_id: r.verification_id });
+    const saved = await createPost({ title: n.title, content, summary: n.summary, category_id: n.category_id, tags: n.tags, image_id, meta_title: n.meta_title, meta_description: n.meta_description, meta_keywords: metaKeywords(n.focus_keyword, n.tags), slug: n.slug, verification_id: r.verification_id });
     const answer = saved.content[0].text;
     if (saved.isError) return text(answer, true);
     a.post_id = JSON.parse(answer).id;

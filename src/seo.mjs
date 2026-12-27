@@ -5,6 +5,21 @@ const STOP = new Set('a an and are as at be by can do does for from how in is it
 const plain = (s) => String(s ?? '').normalize('NFKD').replace(/(?<=[a-z])\p{M}+/giu, '').normalize('NFC').toLowerCase();
 const wordsOf = (s) => plain(s).match(/[\p{L}\p{N}\p{M}]+/gu) || [];
 
+/** The site's "Meta Keywords" field: the focus keyword, then the tags, separated by commas, none twice. */
+export function metaKeywords(focusKeyword, tags) {
+  const seen = new Set();
+  let out = '';
+  for (const raw of [focusKeyword, ...(tags || [])]) {
+    const word = String(raw ?? '').replace(/[\s,]+/g, ' ').trim();
+    if (!word || seen.has(word.toLowerCase())) continue;
+    seen.add(word.toLowerCase());
+    const next = out ? `${out}, ${word}` : word;
+    if (next.length > 500) break;
+    out = next;
+  }
+  return out;
+}
+
 /** The words of the keyword that carry meaning. */
 export function keywordWords(keyword) {
   const all = wordsOf(keyword);

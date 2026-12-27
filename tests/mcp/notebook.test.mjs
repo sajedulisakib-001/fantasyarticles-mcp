@@ -61,7 +61,7 @@ before(async () => {
       if (path === '/posts' && req.method === 'POST') { saved.push(JSON.parse(Buffer.concat(chunks))); data = { id: 555, image_id: 81, image_url: 'x', content: saved.at(-1).content }; }
       else if (path === '/posts') data = { items: [{ id: 31, title: 'Why light is fast', status: 'published' }, { id: 32, title: 'The number pi', status: 'published' }, { id: 33, title: 'Zero', status: 'published' }] };
       else if (/^\/posts\/\d+$/.test(path)) data = { id: 31, title: 'Why light is fast, told 7654321 times', url: `${base}/post-${path.split('/')[2]}` };
-      else if (path === '/categories') data = { items: Array.from({ length: 54 }, (_, i) => ({ id: i + 1, name: `Category number ${i}`, parent_id: i > 10 ? 1 : 0 })) };
+      else if (path === '/categories') data = Array.from({ length: 54 }, (_, i) => ({ id: i + 1, name: `Category number ${i}`, parent_id: i > 10 ? 1 : 0 })); // a plain list, as the site sends it
       else if (path === '/images') { const n = ++image; data = { id: n, url_big: `${base}/i/${n}.jpg` }; }
       else if (path === '/insights') data = { top_posts: [{ title: 'A' }], recommendations: ['Write more mathematics.'], data: {} };
       res.setHeader('Content-Type', 'application/json');
@@ -155,11 +155,11 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
   await call('save_section', { article_id, section: '3', content: para('There are many pairs. [source 4] Read [post 32] too.', 39) });
   t = await call('save_section', { article_id, section: 'faq', content: '### Is it a real paradox?\nNo, it only feels like one. [source 5]\n\n### Do leap years matter?\nVery little.' });
   assert.match(t, /STEP 6 OF 8: POLISH/);
-  assert.match(await call('save_article', { article_id }), /Not ready/);
+  assert.match(await call('save_article', { article_id }), /NOT SAVED/);
   assert.match(await call('next_step', { article_id, show: 'section 1' }), /<strong>surprise<\/strong>/);
   t = await call('save_notes', { article_id, skills_used: ['humanizer', 'copywriting'] });
   assert.match(t, /STEP 7 OF 8: REVIEW/);
-  assert.match(await call('save_article', { article_id }), /Not ready/, 'no saving without the review');
+  assert.match(await call('save_article', { article_id }), /NOT SAVED/, 'no saving without the review');
   // A careless reader falls for the wrong statements and gets nowhere.
   assert.match(await review(article_id, false), /can't do the review.*stronger model/s);
   assert.equal(Object.values(getArticle(article_id).review.verdicts).filter((v) => v.answer === 'proved' && !v.lines.length).length, 0);
@@ -187,6 +187,7 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
   assert.equal((post.content.match(/<h2>Sources<\/h2>/g) || []).length, 1);
   assert.doesNotMatch(post.content, /\[(source|image|post) |##|\*\*/);
   assert.equal(post.image_id, 81);
+  assert.equal(post.meta_keywords, 'birthday paradox, math, probability, birthday');
   await call('save_article', { article_id });
   assert.equal(saved.length, 1, 'the same article is never saved twice');
   assert.ok(longest <= 4096, `the longest answer has ${longest} bytes`);

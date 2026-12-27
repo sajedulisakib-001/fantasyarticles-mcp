@@ -1,7 +1,7 @@
 // The search checks: same rules for every subject and language.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSeo, keywordWords } from '../../src/seo.mjs';
+import { checkSeo, keywordWords, metaKeywords } from '../../src/seo.mjs';
 
 const good = {
   title: 'How sourdough bread rises without yeast from a shop',
@@ -43,4 +43,10 @@ test('order_endings_and_other_languages_are_fine', () => {
     seo: { focus_keyword: 'বাংলাদেশের নদী', meta_title: 'বাংলাদেশের নদী কেন বদলায়: সহজ ব্যাখ্যা', slug: 'rivers-of-bangladesh', meta_description: 'বাংলাদেশের নদী কেন পথ বদলায়, এতে মানুষের কী হয়, আর কীভাবে ক্ষতি কমানো যায়, তা সহজ ভাষায় উদাহরণ ও নির্ভরযোগ্য সূত্রসহ জানুন এই লেখায় আজই।' } });
   assert.deepEqual(bn.errors, []);
   has(run({}, { focus_keyword: 'বাংলাদেশের নদী' }), /title does not contain/);
+});
+
+test('meta_keywords_are_the_keyword_and_the_tags_without_repeats', () => {
+  assert.equal(metaKeywords('leaves change colour', ['Autumn', 'trees', 'autumn', 'red, gold', ' ']), 'leaves change colour, Autumn, trees, red gold');
+  assert.equal(metaKeywords(undefined, undefined), '');
+  assert.ok(metaKeywords('k', Array.from({ length: 30 }, (_, i) => `${i}`.padEnd(50, 'x'))).length <= 500);
 });

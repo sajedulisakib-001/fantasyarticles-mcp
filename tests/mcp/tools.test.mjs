@@ -112,6 +112,7 @@ test('create_post_maps_body', async () => {
   const allowed = ['title', 'content', 'summary', 'category_id', 'tags', 'image_id', 'meta_title', 'meta_description', 'meta_keywords', 'slug', 'publish'];
   assert.ok(Object.keys(requests[0].body).every((k) => allowed.includes(k)), JSON.stringify(requests[0].body));
   assert.equal(requests[0].body.title, 'T');
+  assert.equal(requests[0].body.meta_keywords, 'a, b, c', 'filled from the tags when nobody gave any');
   assert.match(text(r), /"id": 5/);
 });
 

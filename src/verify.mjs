@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { articleHtml } from './html.mjs';
 import { pageText, fetchPage as defaultFetchPage } from './netguard.mjs';
 import { creditFor, imageInfo, imageByUrl } from './images.mjs';
-import { getArticle, receiptsOf, targetsFor, wasOpened } from './session.mjs';
+import { getArticle, receiptsOf, sourcesNeeded, targetsFor, wasOpened } from './session.mjs';
 import { checkNumbers } from './numbers.mjs';
 import { copiedMessage, copiedSentences } from './copied.mjs';
 import { classFor, countingSources, isStrong, qualityScore } from './quality.mjs';
@@ -155,7 +155,7 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   // The article must have been started with start_article (so the agent received the checklist and rules).
   const article = getArticle(input.article_id);
   if (!article) errors.push('Unknown article_id: call start_article first, follow its checklist, and pass the ARTICLE ID it gives you.');
-  const targets = article?.targets || targetsFor();
+  const targets = article ? { ...article.targets, sources: sourcesNeeded(article) } : targetsFor();
 
   // Markdown instead of HTML: headings, lists and links would all be missed below, and shown as raw signs on the site.
   if (/^\s{0,3}#{1,6}\s+\S/m.test(content) || /\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)/.test(content)) {
@@ -191,6 +191,8 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
   if (refused.length) errors.push(`Not trusted: ${refused.map((s) => `${s.site} (${s.trust.why})`).join('; ')}. Find these facts on another website.`);
   const weak = verified.filter((s) => s.trust?.level === 'weak');
   if (weak.length) warnings.push(`Little-known sites, which don't count toward the number of sources: ${weak.map((s) => `${s.site} (${s.trust.why})`).join('; ')}. Confirm their facts with a known one.`);
+  const notAsked = verified.filter((s) => s.trust?.level === 'unknown');
+  if (notAsked.length) warnings.push(`Not checked yet, so not counted: ${notAsked.map((s) => s.site).join(', ')}. Check again in a minute.`);
   const counting = countingSources(verified.filter((s) => !s.trust || s.trust.level === 'trusted'));
   const sites = new Set(counting.map((s) => s.site));
   if (counting.length < targets.sources) {

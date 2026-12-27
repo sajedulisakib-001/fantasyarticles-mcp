@@ -86,6 +86,12 @@ export function proofLines(claim, pages, { facts = [], derived = [], cites = [],
     const helps = gone.length ? rest.slice(0, 60).map((l) => ({ l, n: gone.length - missingNumbers(claim, [...out, l].map((o) => o.text)).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || b.l.points - a.l.points)[0]?.l : null;
     out.push(out.length > own.length || !helps || rest[0].points > helps.points * 1.6 ? (out.length > own.length && helps) || rest[0] : helps);
   }
+  // A linked source in another language shares almost no words with the statement: show its kept sentences anyway.
+  const linked = facts.filter((f) => cites.includes(f.source)).map((f) => ({ url: f.url, text: f.quote, points: rate(f.quote) })).sort((a, b) => b.points - a.points);
+  if (linked.length && !out.some((o) => linked.some((l) => l.text === o.text))) {
+    const add = linked.slice(0, 2);
+    out.splice(Math.max(own.length, max - add.length), out.length, ...add);
+  }
   return out;
 }
 
@@ -97,7 +103,9 @@ export function trapFrom(text) {
   const n = Number(pick[0].replace(/,/g, ''));
   const year = /^(1[0-9]|20)\d\d$/.test(pick[0]);
   const decimals = pick[0].split('.')[1]?.length || 0;
-  const wrong = year ? n + [-17, -9, 8, 13][randomInt(4)] : n * [1.7, 2.6, 0.4][randomInt(3)] + 11;
+  let wrong = year ? n + [-17, -9, 8, 13][randomInt(4)] : n * [1.7, 2.6, 0.4][randomInt(3)] + 11;
+  // 18 x 0.4 + 11 = 18.2, rounded 18 again: a true statement would be planted as a wrong one.
+  if (Math.abs(wrong - n) < 2) wrong = n + 7;
   return text.slice(0, pick.index) + (year ? String(wrong) : wrong.toFixed(decimals)) + text.slice(pick.index + pick[0].length);
 }
 

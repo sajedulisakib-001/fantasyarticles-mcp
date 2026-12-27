@@ -64,6 +64,14 @@ export function targetsFor({ effort = 'balanced', minSources = 0 } = {}) {
   return { ...base, effort, sources: Math.max(base.sources, minSources || 0) };
 }
 
+/** The number of good sources needed now. A high number the agent or the user asked for never becomes a dead end: after a real search
+ * (a quarter more pages looked at than sources wanted) 60% of it is enough, and never less than the "maximum" level. */
+export function sourcesNeeded(a) {
+  const want = a.targets.sources;
+  const looked = (a.opened?.size || 0) + (a.tried?.length || 0);
+  return want > EFFORT.maximum.sources && looked >= want * 1.25 ? Math.max(EFFORT.maximum.sources, Math.ceil(want * 0.6)) : want;
+}
+
 export function newArticleId(mode, { effort, minSources, material = '', start = {} } = {}) {
   const id = `art_${randomBytes(12).toString('base64url')}`;
   articles.set(id, { mode, targets: targetsFor({ effort, minSources }), material: String(material || '').slice(0, 25000),

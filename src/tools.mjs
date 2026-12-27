@@ -1,4 +1,5 @@
 // MCP tool definitions. One tool per AI API endpoint; there is deliberately no delete tool.
+import { metaKeywords } from './seo.mjs';
 import { SOURCES } from './imageSources.mjs';
 import { photosCommand } from './photoKeys.mjs';
 import { isPlugin } from './env.mjs';
@@ -24,6 +25,8 @@ import { updateMcp } from './updateNow.mjs';
 
 /** Post fields with the content reduced to the article (never a whole web page). */
 const withArticle = (a) => (typeof a.content === 'string' ? { ...a, content: articleHtml(a.content) } : a);
+/** A new post never has empty meta keywords: without any, the tags are used. */
+const withKeywords = (a) => (a.meta_keywords?.trim() ? a : { ...a, meta_keywords: metaKeywords('', a.tags) });
 
 export const TOOL_NAMES = [
   'list_posts', 'get_post', 'create_post', 'update_post', 'upload_image', 'list_categories',
@@ -269,7 +272,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
   };
   const createPost = safe(
     async (a) => {
-      const art = withArticle(a);
+      const art = withKeywords(withArticle(a));
       const v = peekVerification(a.verification_id, art.content, a.image_id);
       if (!v.ok) return gateFail(v.reason);
       const body = withCredit(pick(art, postKeys), v);
@@ -282,7 +285,7 @@ export function registerTools(server, client, { manualDir = join(homedir(), 'Dow
         + 'the skills you used, and give them the sharing pieces (playbook step 10).' });
     },
     async (err, a) => {
-      const art = withArticle(a);
+      const art = withKeywords(withArticle(a));
       const v = peekVerification(a.verification_id, art.content, a.image_id);
       const post = v.ok ? { ...art, ...withCredit(pick(art, postKeys), v) } : { ...art };
       const k = keptImage(post.image_id);
