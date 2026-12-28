@@ -15,7 +15,7 @@ const FONT = {
   serif: { file: join(DIR, 'LibreBaskerville-Bold.ttf'), name: 'Libre Baskerville Bold' },
 };
 
-export const LAYOUTS = ['overlay', 'fade', 'panel', 'band', 'lens', 'spotlight', 'number', 'duotone', 'duo', 'trio', 'inset', 'photo'];
+export const LAYOUTS = ['overlay', 'fade', 'panel', 'band', 'lens', 'spotlight', 'number', 'duotone', 'print', 'callout', 'duo', 'trio', 'inset', 'photo'];
 export const GRADES = ['natural', 'clean', 'cinematic', 'warm', 'cool', 'moody', 'mono', 'none'];
 export const TEXT_SIZES = ['medium', 'large', 'huge'];
 
@@ -505,7 +505,7 @@ async function drawOverlay(sharp, ctx, canvas, pl) {
 async function textBlock(sharp, ctx, plan, { tone, bar = true }) {
   const { u, acc, highlight } = ctx;
   const textC = lum(tone) < 0.3 ? WHITE : INK; const ink = inkFor(acc, tone, textC);
-  const head = await drawHeadline(sharp, ctx.m1, plan, FONT.bold, { colour: textC, accentInk: ink, highlight, u });
+  const head = await drawHeadline(sharp, ctx.m1, plan, ctx.font || FONT.bold, { colour: textC, accentInk: ink, highlight, u });
   const lab = ctx.label ? await labelImage(sharp, ctx.label, Math.round(26 * u), textC, acc) : null;
   const gap = Math.round(16 * u); const barGap = Math.round(26 * u); const barH = Math.max(4, Math.round(6 * u)); const barW = Math.round(52 * u);
   const parts = []; let y = 0;
@@ -771,6 +771,79 @@ export async function designCover(sharp, o) {
         return { data: r.data, text: `${r.text} ${dpl.plan.size}px serif on a duotone photo`, covers: dpl.cover, contrast: r.contrast };
       });
     }
+
+    // Print on paper: the photo as an instant print, slightly tilted and taped onto grained paper, with a serif headline
+    // beside it like a printed page. A physical scene instead of text on a photo; the whole print stays visible.
+    {
+      const pctx = { ...ctx, m1: await measurer(sharp, title, FONT.serif), font: FONT.serif };
+      const bd = Math.round(16 * u); const bdB = Math.round(58 * u); const printH = Math.round(H * 0.8);
+      const ph = printH - bd - bdB; const pw = Math.round(ph * 1.04); const printW = pw + 2 * bd; const gapX = Math.round(56 * u);
+      const pplan = await fitBox(pctx, W - 2 * m.x - printW - gapX, 3, 76, 42);
+      const pc = await crop(sharp, photos[0], imps[0], pw, ph);
+      if (pplan) {
+        add('print', 0.92 - (1 - pc.keptSubject) * 0.6, async () => {
+          const left = seed % 2 === 0; const ang = (left ? -1 : 1) * (2 + (seed % 3) * 0.5); const rad = (ang * Math.PI) / 180;
+          const paper = mix(acc, '#f6eee0', 0.975); const [pr, pg, pb] = rgb(paper);
+          const base = Buffer.alloc(W * H * 3); let rnd = (seed * 2654435761 + 7) >>> 0; // fine paper grain, the same for the same seed
+          for (let i = 0, j = 0; i < W * H; i++, j += 3) {
+            rnd = (rnd * 1664525 + 1013904223) >>> 0; const n = (((rnd >>> 24) - 128) / 128) * 5;
+            base[j] = clamp(Math.round(pr + n), 0, 255); base[j + 1] = clamp(Math.round(pg + n), 0, 255); base[j + 2] = clamp(Math.round(pb + n), 0, 255);
+          }
+          const card = await sharp({ create: { width: printW, height: printH, channels: 4, background: '#fbfaf6' } }).composite([{ ...rawIn(pc), left: bd, top: bd }]).png().toBuffer();
+          const tilted = await sharp(card).rotate(ang, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer({ resolveWithObject: true });
+          const shadow = await softShadow(sharp, tilted.data, Math.round(12 * u), 0.36);
+          const cx = left ? m.x + printW / 2 : W - m.x - printW / 2; const cy = H / 2;
+          const px = Math.round(cx - tilted.info.width / 2); const py = Math.round(cy - tilted.info.height / 2);
+          const corner = (dx, dy) => [cx + dx * Math.cos(rad) - dy * Math.sin(rad), cy + dx * Math.sin(rad) + dy * Math.cos(rad)];
+          const tw = Math.round(118 * u); const th = Math.round(34 * u);
+          const strip = ([x, y], deg) => `<rect x="${x - tw / 2}" y="${y - th / 2}" width="${tw}" height="${th}" fill="#efe4c6" fill-opacity="0.78" transform="rotate(${deg + ang} ${x} ${y})"/>`;
+          const tape = svg(W, H, strip(corner(-printW / 2 + 8 * u, -printH / 2 + 8 * u), -38) + strip(corner(printW / 2 - 8 * u, -printH / 2 + 8 * u), 38));
+          const tb = await textBlock(sharp, pctx, pplan, { tone: paper, bar: true });
+          const tx = left ? Math.round(m.x + printW + gapX) : m.x; const ty = Math.round((H - tb.h) / 2);
+          const data = await rgbOf(sharp, sharp(base, { raw: { width: W, height: H, channels: 3 } }).composite([
+            { input: shadow.data, left: px - shadow.pad, top: py - shadow.pad + Math.round(10 * u) }, { input: tilted.data, left: px, top: py },
+            { input: tape, left: 0, top: 0 }, ...tb.parts.map((q) => ({ ...q, left: tx + q.left, top: ty + q.top })),
+          ]));
+          return { data, text: `dark ${pplan.size}px serif beside a taped print on paper (${left ? 'print left' : 'print right'})`, covers: 0, contrast: tb.contrast };
+        });
+      }
+    }
+
+    // Callout: the clean photo annotated like a field guide. A thin ring marks the key detail and a leader line runs from it
+    // to a small solid card with the headline, in the corner farthest from the subject. Nothing but the ring touches it.
+    {
+      const det = Array.isArray(o.photos[0].detail) && o.photos[0].detail.length === 2 ? o.photos[0].detail.map((v) => clamp(v / 100, 0, 1)) : null;
+      const fo = det ? { x: det[0], y: det[1] } : (imps[0].focus || { x: 0.5, y: 0.5 });
+      const tx0 = ((fo.x - sp.win.x) / sp.win.w) * W; const ty0 = ((fo.y - sp.win.y) / sp.win.h) * H;
+      const pad = Math.round(30 * u); const cmax = Math.round(W * 0.4);
+      const cplan = await fitBox(ctx, cmax - 2 * pad, 3, 56, 34);
+      if (cplan && tx0 > W * 0.08 && tx0 < W * 0.92 && ty0 > H * 0.1 && ty0 < H * 0.9) {
+        const tone = mix(acc, '#070a13', 0.9);
+        const tb = await textBlock(sharp, ctx, cplan, { tone, bar: false });
+        const cw = Math.round(Math.min(cmax, Math.max(cplan.width, 240 * u) + 2 * pad)); const ch = Math.round(tb.h + 2 * pad);
+        const right = tx0 < W / 2; const below = ty0 < H / 2; // the card goes to the far corner
+        const cx = right ? W - m.x - cw : m.x; const cy = below ? H - m.y - ch : m.y;
+        const covers = sp.subjectIn(cx / W, cy / H, cw / W, ch / H);
+        add('callout', (det ? 0.93 : 0.78) - covers * 1.5 - (sp.keptSubject < 0.8 ? 0.2 : 0), async () => {
+          const R = Math.round(clamp(H * 0.09, 44 * u, 80 * u));
+          const ax = right ? cx : cx + cw; const ay = Math.round(cy + ch / 2); // where the line meets the card
+          const ang = Math.atan2(ay - ty0, ax - tx0); const p0 = [tx0 + R * Math.cos(ang), ty0 + R * Math.sin(ang)];
+          const sx = Math.sign(ax - p0[0]) || 1; const elbow = [p0[0] + sx * Math.abs(ay - p0[1]), ay];
+          const pts = sx * (ax - elbow[0]) > 24 * u ? [p0, elbow, [ax, ay]] : [p0, [ax, ay]];
+          const path = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${Math.round(x)} ${Math.round(y)}`).join(' ');
+          const sw = Math.max(2, 2.5 * u);
+          const lines = (c, w, op) => `<circle cx="${tx0}" cy="${ty0}" r="${R}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${op}"/>`
+            + `<path d="${path}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${op}" stroke-linejoin="round"/>`;
+          const marks = svg(W, H, lines('#000000', sw * 3, 0.28) + lines('#ffffff', sw, 1)
+            + `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="${Math.round(8 * u)}" fill="${tone}"/>`
+            + `<circle cx="${ax}" cy="${ay}" r="${Math.round(6 * u)}" fill="${acc}" stroke="#ffffff" stroke-width="${sw}"/>`);
+          const data = await rgbOf(sharp, sharp(sp.data, { raw: { width: W, height: H, channels: 3 } }).composite([
+            { input: marks, left: 0, top: 0 }, ...tb.parts.map((q) => ({ ...q, left: cx + pad + q.left, top: cy + pad + q.top })),
+          ]));
+          return { data, text: `white ${cplan.size}px on a card, with a ring on the ${det ? 'chosen detail' : 'subject'} and a line to it`, covers, contrast: tb.contrast };
+        });
+      }
+    }
   }
 
   if (title) {
@@ -903,7 +976,7 @@ export async function designCover(sharp, o) {
     throw new Error(`The layout "${want}" needs ${want === 'trio' ? '3 photos' : want === 'duo' || want === 'inset' ? '2 photos' : want === 'number' ? 'a title with a number' : want === 'spotlight' ? 'a title and a subject box' : 'a title'}.`);
   }
   // Designs that score almost the same take turns from one article to the next, so covers don't all look alike.
-  for (const cand of candidates) if (['panel', 'band', 'fade', 'overlay', 'lens', 'spotlight', 'number', 'duotone'].includes(cand.layout)) cand.score += (hash(`${seed}|${cand.layout}`) % 1000) / 1000 * 0.1;
+  for (const cand of candidates) if (['panel', 'band', 'fade', 'overlay', 'lens', 'spotlight', 'number', 'duotone', 'print', 'callout'].includes(cand.layout)) cand.score += (hash(`${seed}|${cand.layout}`) % 1000) / 1000 * 0.1;
   candidates.sort((a, b) => b.score - a.score);
   const out = [];
   for (const cand of candidates.slice(0, clamp(o.options || 3, 1, 4))) {

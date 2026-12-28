@@ -261,7 +261,8 @@ The AI can't save an article until the server has checked it (`check_article`):
   magazine art director would: it corrects and colour-grades them as one set, can combine them, and places an optional short headline where
   the photo has room, else on a band beside it, so the subject is never covered. The agent compares up to 4 options and uploads the best.
   Styles: text on the photo, a fade, a side panel, a band, a lens (a round close-up of one detail), a spotlight on the subject, a big
-  number from the title, a duotone poster with a serif headline, 2 or 3 photos combined, an inset, and the photo alone.
+  number from the title, a duotone poster with a serif headline, a print taped on paper, a callout (a ring on the key detail with a
+  line to the headline), 2 or 3 photos combined, an inset, and the photo alone.
   The fonts (DM Sans, Libre Baskerville) come with the MCP under the SIL Open Font License (`fonts/OFL.txt`).
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) are taken from your computer, or from the MCP's copy when one is missing.
   The AI must list the skills it used, including the humanizer on the final draft.

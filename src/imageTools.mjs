@@ -174,7 +174,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
         subject: z.array(z.number().min(0).max(100)).length(4)
           .describe('Where the main subject is, in % of the photo: [left, top, right, bottom], e.g. [30, 10, 70, 95] for a person in the middle. Crops and text keep it visible'),
         detail: z.array(z.number().min(0).max(100)).length(2).optional()
-          .describe('The main photo: the one point worth a close-up, in % [x, y] (an eye, a face, a label). Enables the lens layout'),
+          .describe('The main photo: the one point worth a close-up, in % [x, y] (an eye, a face, a label). Enables the lens layout and aims the callout ring'),
       })).min(1).max(3).describe('The main photo first'),
       title: z.string().min(2).max(60).optional().describe('Headline on the picture: 2 to 7 strong words, not the full article title. Leave out for a picture without text'),
       label: z.string().min(2).max(24).optional().describe('Small topic label with a coloured dot, e.g. the category name'),
@@ -199,7 +199,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     }
     const need = { duo: 2, trio: 3, inset: 2 }[a.layout];
     if (need && a.photos.length < need) return fail(`validation_failed: layout ${a.layout} needs ${need} photos.`);
-    if (['overlay', 'panel', 'band', 'lens', 'spotlight', 'number', 'duotone'].includes(a.layout) && !a.title) return fail(`validation_failed: layout ${a.layout} needs a title.`);
+    if (['overlay', 'panel', 'band', 'lens', 'spotlight', 'number', 'duotone', 'print', 'callout'].includes(a.layout) && !a.title) return fail(`validation_failed: layout ${a.layout} needs a title.`);
     const sharp = await loadSharp();
     if (!sharp) return fail('error: The built-in image editor is not available on this computer (run npm install in the MCP folder).');
     const inputs = [];

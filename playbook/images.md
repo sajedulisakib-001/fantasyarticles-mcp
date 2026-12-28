@@ -52,7 +52,9 @@ punch of a video thumbnail. `design_featured_image` does the craft (colour gradi
    photo allows, the photo fading into a deep colour that holds the text, a side panel, a band, a lens (the band plus a
    round close-up of one detail across its edge), a spotlight (the photo dimmed except a bright oval on the subject),
    a big number (when the title has one: the number huge in the topic colour beside the photo), a duotone poster (the photo in two inks with a
-   serif headline: strong for history, ideas and people), photos combined, an inset, the photo alone). For the lens, give the main
+   serif headline: strong for history, ideas and people), a print on paper (the photo as a taped
+   instant print beside a serif headline: warm, personal, good for stories and how-tos), a callout (a ring on the key detail with a line to a small headline
+   card: good for explainers), photos combined, an inset, the photo alone). For the lens and the callout, give the main
    photo a `detail` point [x, y] in % on the one thing worth a close-up: an eye, a face, a label, a tool. Judge them: the idea reads in one
    second, also small on a phone; the subject is fully visible; the headline is easy to read; colours look natural.
    `covers_subject` above 0% means the text touches the subject: choose another option unless it is only background.
