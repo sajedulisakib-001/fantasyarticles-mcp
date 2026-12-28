@@ -5,13 +5,17 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
 const DIR = fileURLToPath(new URL('../fonts/', import.meta.url));
+// The text engine on macOS asks Apple's font system, which never sees our font files, so every headline fell back
+// to Helvetica. Its fontconfig side does read them. Set before the first text is drawn; a user's own setting wins.
+if (process.platform === 'darwin' && !process.env.PANGOCAIRO_BACKEND) process.env.PANGOCAIRO_BACKEND = 'fc';
+if (!process.env.FONTCONFIG_FILE) process.env.FONTCONFIG_FILE = join(DIR, 'fonts.conf');
 const FONT = {
   bold: { file: join(DIR, 'DMSans-Bold.ttf'), name: 'DM Sans 9pt Bold' },
   semi: { file: join(DIR, 'DMSans-SemiBold.ttf'), name: 'DM Sans 9pt Semi-Bold' },
   serif: { file: join(DIR, 'LibreBaskerville-Bold.ttf'), name: 'Libre Baskerville Bold' },
 };
 
-export const LAYOUTS = ['overlay', 'fade', 'panel', 'band', 'duo', 'trio', 'inset', 'photo'];
+export const LAYOUTS = ['overlay', 'fade', 'panel', 'band', 'lens', 'spotlight', 'number', 'duotone', 'duo', 'trio', 'inset', 'photo'];
 export const GRADES = ['natural', 'clean', 'cinematic', 'warm', 'cool', 'moody', 'mono', 'none'];
 export const TEXT_SIZES = ['medium', 'large', 'huge'];
 
@@ -340,12 +344,23 @@ async function planHeadline(m, size, maxW, maxLines, u) {
 
 const leading = (size, u) => (size >= 90 * u ? 0.94 : 0.98);
 
+/** A font's own line spacing, as a share of its size: the line_height factor multiplies it, not the size. */
+const NATURAL = new Map();
+async function naturalLead(sharp, font) {
+  if (!NATURAL.has(font.file)) {
+    const one = await textImage(sharp, span('Hg', { colour: WHITE, size: 100 }), font, 100);
+    const two = await textImage(sharp, `${span('Hg', { colour: WHITE, size: 100 })}\n${span('Hg', { colour: WHITE, size: 100 })}`, font, 100);
+    NATURAL.set(font.file, clamp((two.info.height - one.info.height) / 100, 0.9, 1.6));
+  }
+  return NATURAL.get(font.file);
+}
+
 /** Draws a planned headline. */
 async function drawHeadline(sharp, m, plan, font, { colour, accentInk, highlight, align = 'left', u }) {
   const norm = (w) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const marked = new Set((highlight || []).map(norm).filter(Boolean));
   const markup = plan.lines.map(([a, b]) => m.words.slice(a, b).map((w) => span(w, { colour: marked.has(norm(w)) ? accentInk : colour, tracking: plan.tracking, size: plan.size })).join(' ')).join('\n');
-  return textImage(sharp, markup, font, plan.size, { align, lineHeight: leading(plan.size, u) });
+  return textImage(sharp, markup, font, plan.size, { align, lineHeight: leading(plan.size, u) / (await naturalLead(sharp, font)) });
 }
 
 /** The small topic label with its round dot (the website's signature). */
@@ -469,7 +484,7 @@ async function drawOverlay(sharp, ctx, canvas, pl) {
   const after = areaStats({ data: under, width: W, height: H }, r);
   const bgY = lumOf(...Array(3).fill(dark ? after.p10 : after.p92));
   const bgHex = hex(Array(3).fill(dark ? after.p10 : after.p92));
-  const head = await drawHeadline(sharp, ctx.m1, pl.plan, FONT.bold, { colour: textC, accentInk: inkFor(acc, bgHex, textC), highlight, align: pl.centred ? 'centre' : 'left', u });
+  const head = await drawHeadline(sharp, ctx.m1, pl.plan, ctx.font || FONT.bold, { colour: textC, accentInk: inkFor(acc, bgHex, textC), highlight, align: pl.centred ? 'centre' : 'left', u });
   const lab = ctx.label ? await labelImage(sharp, ctx.label, Math.round(26 * u), textC, acc) : null;
   const xFor = (w) => Math.round(pl.centred ? (W - w) / 2 : pl.right ? r.x + r.w - w : r.x);
   const textLayers = []; let y = Math.round(r.y);
@@ -637,6 +652,125 @@ export async function designCover(sharp, o) {
         .composite([{ ...rawIn(wide), left: 0, top: top ? bandH : 0 }, ...tb.parts.map((p) => ({ ...p, left: m.x + p.left, top: ty + p.top }))]));
       return { data, text: `${lum(tone) < 0.3 ? 'white' : 'dark'} ${bplan.size}px on a ${top ? 'top' : 'bottom'} band`, covers: 0, contrast: tb.contrast };
     });
+
+    // A lens: the photo above, the title on a band below, and a round close-up of the subject across the edge between
+    // them: a magazine cover with the zoom of a video thumbnail. The close-up comes from the same graded photo.
+    const D = Math.round(300 * u); const ring = Math.max(4, Math.round(7 * u)); const gapX = Math.round(40 * u);
+    let lplan = null; // the biggest headline whose band leaves the photo most of the height
+    const lensBand = (q) => Math.round(88 * u + (ctx.label ? ctx.labelH + 14 * u : 0) + q.size * leading(q.size, u) * q.lines.length + q.size * 0.22);
+    for (let sz = 84; sz >= 44 && !lplan; sz -= 6) { const q = await fitBox(ctx, W - 2 * m.x - D - gapX, 2, sz, Math.max(40, sz - 6)); if (q && lensBand(q) <= H * 0.4) lplan = q; }
+    const lbandH = lplan ? Math.max(Math.round(H * 0.26), lensBand(lplan)) : H;
+    if (lplan) {
+      const lwide = await crop(sharp, photos[0], imps[0], W, H - lbandH);
+      const p0 = photos[0]; const f = imps[0].focus || { x: 0.5, y: 0.5 };
+      const [x0, y0, x1, y1] = Array.isArray(p0.subject) && p0.subject.length === 4 ? p0.subject.map((v) => v / 100) : [f.x - 0.15, f.y - 0.15, f.x + 0.15, f.y + 0.15];
+      const bw = (x1 - x0) * p0.width; const bh = (y1 - y0) * p0.height;
+      // The close-up aims at the point the agent chose (an eye, a face, a label); without one, at the subject's busiest point.
+      const dt = Array.isArray(o.photos[0].detail) && o.photos[0].detail.length === 2 ? o.photos[0].detail.map((v) => clamp(v / 100, 0, 1)) : null;
+      const inBox = f.x >= x0 && f.x <= x1 && f.y >= y0 && f.y <= y1;
+      const cx = (dt ? dt[0] : inBox ? f.x : (x0 + x1) / 2) * p0.width; const cy = (dt ? dt[1] : inBox ? f.y : (y0 + y1) / 2) * p0.height;
+      // A real close-up: the photo again at Z times the size (from the original pixels where it has them), graded the same.
+      // It shows the whole subject when that is small in the photo, else the detail around its most important point.
+      const Z = clamp((1.2 * p0.ow) / p0.width, 1.8, 2.6);
+      const big = Math.max(bw, bh) > Math.min(p0.width, p0.height) * 0.45;
+      const right = ((dt ? dt[0] : f.x) - lwide.win.x) / lwide.win.w < 0.5; // the lens goes on the side away from the subject
+      const seam = H - lbandH; const lx = right ? W - m.x - D : m.x; const ly = Math.round(seam - D * 0.58);
+      const covers = lwide.subjectIn(lx / W, ly / seam, D / W, (seam - ly) / seam);
+      const soft = (Z * p0.width) / p0.ow > 1.3; // the close-up would be enlarged past the photo's own pixels
+      add('lens', (dt ? 0.96 : 0.62) - (soft ? 0.12 : 0) - covers * 1.5 - (p0.enlarged > 1.25 ? 0.15 : 0), async () => {
+        const r0 = D / 2;
+        const pz = await loadPhoto(sharp, o.photos[0].input, Math.round(p0.width * Z), Math.round(p0.height * Z), p0.subject);
+        if (gradeKind !== 'none') gradePhoto(pz, correction(stats[0], target), GRADE[gradeKind], stats[0].sat < 0.035);
+        const side = Math.round(big ? D : clamp(Math.max(bw, bh) * 1.08 * Z, D, Math.min(pz.width, pz.height)));
+        const sx = clamp(Math.round(cx * Z - side / 2), 0, pz.width - side); const sy = clamp(Math.round(cy * Z - side / 2), 0, pz.height - side);
+        const zoom = await sharp(pz.data, { raw: { width: pz.width, height: pz.height, channels: 3 } }).extract({ left: sx, top: sy, width: side, height: side }).resize(D, D).png().toBuffer();
+        const round = await sharp(zoom).composite([{ input: svg(D, D, `<circle cx="${r0}" cy="${r0}" r="${r0}" fill="#fff"/>`), blend: 'dest-in' }]).png().toBuffer();
+        const rings = svg(D, D, `<circle cx="${r0}" cy="${r0}" r="${r0 - ring / 2}" fill="none" stroke="#ffffff" stroke-width="${ring}"/>`
+          + `<circle cx="${r0}" cy="${r0}" r="${r0 - ring - 2 * u}" fill="none" stroke="${acc}" stroke-width="${Math.max(2, Math.round(3 * u))}"/>`);
+        const shadow = await softShadow(sharp, svg(D, D, `<circle cx="${r0}" cy="${r0}" r="${r0}" fill="#000"/>`), Math.round(14 * u), 0.5);
+        const edge = areaStats(lwide, { x: 0, y: seam - Math.round(40 * u), w: W, h: Math.round(40 * u) }).p50;
+        const tone = edge > 150 ? mix(acc, '#070a13', 0.88) : edge < 90 ? mix(acc, '#f4f6fb', 0.92) : toneFor(acc, meanOf(lwide), seed + 2);
+        const tb = await textBlock(sharp, ctx, lplan, { tone, bar: false });
+        const tx = right ? m.x : m.x + D + gapX; const ty = seam + Math.round((lbandH - tb.h) / 2);
+        const data = await rgbOf(sharp, sharp({ create: { width: W, height: H, channels: 3, background: tone } }).composite([
+          { ...rawIn(lwide), left: 0, top: 0 }, ...tb.parts.map((q) => ({ ...q, left: tx + q.left, top: ty + q.top })),
+          { input: shadow.data, left: lx - shadow.pad, top: ly - shadow.pad + Math.round(8 * u) }, { input: round, left: lx, top: ly }, { input: rings, left: lx, top: ly },
+        ]));
+        return { data, text: `${lum(tone) < 0.3 ? 'white' : 'dark'} ${lplan.size}px on a band, with a close-up lens on the ${right ? 'right' : 'left'}${soft ? ' (the close-up may look soft: the photo has few pixels there)' : ''}`, covers, contrast: tb.contrast };
+      });
+    }
+
+    // Spotlight: the photo dimmed and quieter, except a soft bright oval around the subject; the headline sits in the dim part.
+    const sp = await crop(sharp, photos[0], imps[0], W, H);
+    const sb = Array.isArray(photos[0].subject) && photos[0].subject.length === 4 ? photos[0].subject.map((v) => v / 100) : null;
+    if (sb) {
+      const bx0 = (sb[0] - sp.win.x) / sp.win.w; const bx1 = (sb[2] - sp.win.x) / sp.win.w; // the subject box, in this crop
+      const by0 = (sb[1] - sp.win.y) / sp.win.h; const by1 = (sb[3] - sp.win.y) / sp.win.h;
+      const area = clamp(Math.min(bx1, 1) - Math.max(bx0, 0), 0, 1) * clamp(Math.min(by1, 1) - Math.max(by0, 0), 0, 1);
+      const ex = Math.round(((bx0 + bx1) / 2) * W); const ey = Math.round(((by0 + by1) / 2) * H);
+      const rx = Math.round(Math.max(H * 0.2, ((bx1 - bx0) / 2) * W * 1.25)); const ry = Math.round(Math.max(H * 0.2, ((by1 - by0) / 2) * H * 1.25));
+      const mask = svg(W, H, `<defs><radialGradient id="g" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(${ex} ${ey}) scale(${rx} ${ry})">`
+        + '<stop offset="0.68" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>'
+        + `<rect width="${W}" height="${H}" fill="url(#g)"/>`);
+      const raw = { raw: { width: W, height: H, channels: 3 } };
+      const bright = await sharp(sp.data, raw).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
+      const lit = await rgbOf(sharp, sharp(sp.data, raw).modulate({ brightness: 0.42, saturation: 0.55 }).composite([{ input: bright, left: 0, top: 0 }]));
+      const canvas = { ...sp, data: lit };
+      const spl = await planOverlay(ctx, canvas, { blocked: [{ x: ex - rx * 0.8, y: ey - ry * 0.8, w: rx * 1.6, h: ry * 1.6 }], force });
+      if (spl) {
+        add('spotlight', (area > 0.03 && area < 0.4 ? 0.93 : 0.5) - (spl.ok ? 0 : 0.3) - spl.cover * 0.8 - (sp.keptSubject < 0.8 ? 0.2 : 0), async () => {
+          const r = await drawOverlay(sharp, ctx, canvas, spl);
+          return { data: r.data, text: `${r.text} ${spl.plan.size}px in the dark around a spotlit subject`, covers: spl.cover, contrast: r.contrast };
+        });
+      }
+    }
+
+    // Big number: a number from the title, huge in the topic colour on a calm panel, the headline under it, the photo beside.
+    const WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20, hundred: 100, thousand: 1000 };
+    const nm = title.match(/(?<![\p{L}\p{N}])(\d[\d,.]*%?|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred|thousand)(?![\p{L}\p{N}])/iu);
+    const bigNum = nm ? String(WORDS[nm[1].toLowerCase()] ?? nm[1]).replace(/[.,]$/, '') : null;
+    if (bigNum && bigNum.length <= 5) {
+      const npw = Math.round(W * 0.46); const nPhotoW = W - npw;
+      const nside = await crop(sharp, photos[0], imps[0], nPhotoW, H);
+      const nplan = await fitBox(ctx, npw - m.x - 56 * u, 3, 60, 38);
+      add('number', 0.94 - (1 - nside.keptSubject) * 0.3, async () => {
+        const panelLeft = nside.win.x + nside.win.w / 2 >= 0.5;
+        const tone = toneFor(acc, meanOf(nside), seed + 3);
+        const ink = inkFor(acc, tone, lum(tone) < 0.3 ? WHITE : INK);
+        const tb = await textBlock(sharp, ctx, nplan, { tone, bar: false });
+        const maxW = npw - m.x - 56 * u; const maxH = H - 2 * m.y - tb.h - 18 * u;
+        let size = Math.round(320 * u); let num = null;
+        for (let k = 0; k < 6; k++) {
+          num = await sharp((await textImage(sharp, span(bigNum, { colour: ink, size, tracking: -0.04 }), FONT.bold, size)).data).trim().png().toBuffer({ resolveWithObject: true });
+          if (num.info.width <= maxW && num.info.height <= maxH) break;
+          size = Math.round(size * Math.min(maxW / num.info.width, maxH / num.info.height, 0.92));
+        }
+        const gap = Math.round(18 * u); const tx = panelLeft ? m.x : nPhotoW + Math.round(56 * u);
+        const ty = Math.round((H - (num.info.height + gap + tb.h)) / 2);
+        const data = await rgbOf(sharp, sharp({ create: { width: W, height: H, channels: 3, background: tone } }).composite([
+          { ...rawIn(nside), left: panelLeft ? npw : 0, top: 0 }, { input: num.data, left: tx, top: ty },
+          ...tb.parts.map((q) => ({ ...q, left: tx + q.left, top: ty + num.info.height + gap + q.top })),
+        ]));
+        return { data, text: `${lum(tone) < 0.3 ? 'white' : 'dark'} ${nplan.size}px under a big "${bigNum}" on a ${panelLeft ? 'left' : 'right'} panel`, covers: 0, contrast: tb.contrast };
+      });
+    }
+
+    // Duotone poster: the photo printed in two inks (deep shadows, the topic colour in the light) and a serif headline,
+    // placed like any text on a photo: where the picture has room, never on the subject.
+    const gray = await sharp(sp.data, { raw: { width: W, height: H, channels: 3 } }).greyscale().normalise().toColourspace('b-w').raw().toBuffer();
+    const inkD = rgb(mix(acc, '#05070f', 0.8)); const inkL = rgb(mix(acc, '#f6e6c6', 0.9)); // deep ink, warm paper
+    const tones = Array.from({ length: 256 }, (_, v) => { const t = (v / 255) ** 2 * (3 - 2 * (v / 255)); return inkD.map((d, i) => Math.round(d + (inkL[i] - d) * t)); });
+    const duoData = Buffer.alloc(W * H * 3);
+    for (let i = 0, j = 0; i < W * H; i++, j += 3) { const c = tones[gray[i]]; duoData[j] = c[0]; duoData[j + 1] = c[1]; duoData[j + 2] = c[2]; }
+    const dctx = { ...ctx, m1: await measurer(sharp, title, FONT.serif), font: FONT.serif };
+    const dcanvas = { ...sp, data: duoData };
+    const dpl = await planOverlay(dctx, dcanvas, { force });
+    if (dpl) {
+      add('duotone', (dpl.ok ? 0.9 : 0.45) - dpl.cover * 0.8, async () => {
+        const r = await drawOverlay(sharp, dctx, dcanvas, dpl);
+        return { data: r.data, text: `${r.text} ${dpl.plan.size}px serif on a duotone photo`, covers: dpl.cover, contrast: r.contrast };
+      });
+    }
   }
 
   if (title) {
@@ -766,10 +900,10 @@ export async function designCover(sharp, o) {
   });
 
   if (!candidates.length) {
-    throw new Error(`The layout "${want}" needs ${want === 'trio' ? '3 photos' : want === 'duo' || want === 'inset' ? '2 photos' : 'a title'}.`);
+    throw new Error(`The layout "${want}" needs ${want === 'trio' ? '3 photos' : want === 'duo' || want === 'inset' ? '2 photos' : want === 'number' ? 'a title with a number' : want === 'spotlight' ? 'a title and a subject box' : 'a title'}.`);
   }
   // Designs that score almost the same take turns from one article to the next, so covers don't all look alike.
-  for (const cand of candidates) if (['panel', 'band', 'fade', 'overlay'].includes(cand.layout)) cand.score += (hash(`${seed}|${cand.layout}`) % 1000) / 1000 * 0.1;
+  for (const cand of candidates) if (['panel', 'band', 'fade', 'overlay', 'lens', 'spotlight', 'number', 'duotone'].includes(cand.layout)) cand.score += (hash(`${seed}|${cand.layout}`) % 1000) / 1000 * 0.1;
   candidates.sort((a, b) => b.score - a.score);
   const out = [];
   for (const cand of candidates.slice(0, clamp(o.options || 3, 1, 4))) {
