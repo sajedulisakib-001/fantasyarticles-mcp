@@ -67,6 +67,84 @@ const sameUrl = (a, b) => {
 const hashOf = (content) => createHash('sha256').update(content).digest('hex');
 const titleWords = (t) => new Set(normalizeText(t).replace(/[^\p{L}\p{N} ]/gu, ' ').split(' ').filter(Boolean));
 
+const COMMON = new Set('what when where which with that this from have does your their they about into more most than then there these those were will would could should just also make made every after before over under between really explained guide inside work need know mean happen thing'.split(' '));
+// One word in two forms (octopus, octopuses): the same start, at most two letters more.
+const sameWord = (x, y) => x === y || (Math.min(x.length, y.length) >= 4 && (x.startsWith(y) || y.startsWith(x)) && Math.abs(x.length - y.length) <= 2);
+const keyWords = (t) => new Set([...titleWords(t)].map((w) => w.replace(/(’s|'s|s)$/u, '')).filter((w) => w.length >= 4 && !COMMON.has(w)));
+
+/**
+ * Posts on the site, drafts too, that look like the same article: most key words of the shorter title are in both.
+ * Catches other wordings of one topic, which similarTitle (nearly the same title) lets through.
+ */
+export async function likelyRepeats(client, text, { except } = {}) {
+  const mine = keyWords(text);
+  if (mine.size < 2) return [];
+  const asks = [String(text).slice(0, 100), ...[...mine].sort((x, y) => y.length - x.length).slice(0, 3)];
+  const found = new Map();
+  for (const l of await Promise.all(asks.map((q) => client.get('/posts', { q }).catch(() => null)))) for (const p of l?.items || []) found.set(String(p.id), p);
+  return [...found.values()].filter((p) => String(p.id) !== String(except ?? '')).map((p) => {
+    const theirs = keyWords(p.title);
+    const both = [...mine].filter((w) => [...theirs].some((v) => sameWord(w, v))).length;
+    return { p, both, share: theirs.size ? both / Math.min(mine.size, theirs.size) : 0 };
+  }).filter((x) => x.both >= 2 && x.share >= 0.6).sort((x, y) => y.share - x.share).slice(0, 3)
+    .map(({ p }) => ({ id: p.id, title: String(p.title || ''), status: p.status || 'published' }));
+}
+
+const STOP = new Set('because while other people being first years still might until since through without another around often called which there those'.split(' '));
+const wordsOf = (html) => String(html || '').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+
+/**
+ * How alike two article texts are. wording: the share of the new text's 5-word runs that are also in the old one
+ * (copied or lightly reworded text). topic: the cosine of their content words (how much the same ground they cover).
+ */
+export function textOverlap(newHtml, oldHtml) {
+  const a = wordsOf(newHtml);
+  const b = wordsOf(oldHtml);
+  const runs = (w) => { const r = new Set(); for (let i = 0; i + 5 <= w.length; i++) r.add(w.slice(i, i + 5).join(' ')); return r; };
+  const ra = runs(a);
+  const rb = runs(b);
+  let same = 0;
+  for (const r of ra) if (rb.has(r)) same++;
+  const bag = (w) => { const m = new Map(); for (const x of w) if (x.length >= 5 && !COMMON.has(x) && !STOP.has(x)) { const k = x.replace(/(es|s)$/u, ''); m.set(k, (m.get(k) || 0) + 1); } return m; };
+  const ba = bag(a);
+  const bb = bag(b);
+  let dot = 0; let na = 0; let nb = 0;
+  for (const [k, v] of ba) { na += v * v; dot += v * (bb.get(k) || 0); }
+  for (const v of bb.values()) nb += v * v;
+  return { wording: ra.size ? same / ra.size : 0, topic: na && nb ? dot / Math.sqrt(na * nb) : 0 };
+}
+
+/**
+ * Compares a finished article with the site's posts whose titles look alike, by their text: one subject can make two
+ * different articles, so only real repeats are refused. A nearly identical title is refused even with another text.
+ */
+export async function repeatCheck(client, { title, content, post_id: self }) {
+  const errors = [];
+  const warnings = [];
+  try {
+    const found = await client.get('/posts', { q: String(title).slice(0, 100) });
+    const near = new Map((found?.items || []).filter((p) => String(p.id) !== String(self ?? '') && similarTitle(p.title, title)).map((p) => [String(p.id), p]));
+    for (const p of await likelyRepeats(client, title, { except: self })) if (!near.has(String(p.id))) near.set(String(p.id), p);
+    for (const p of [...near.values()].slice(0, 4)) {
+      const old = await client.get(`/posts/${p.id}`).catch(() => null);
+      const body = old?.content ?? old?.data?.content;
+      const sameTitle = similarTitle(p.title, title);
+      if (!body) {
+        if (sameTitle) errors.push(`Too similar to existing post #${p.id} "${p.title}": choose a new angle and title.`);
+        continue;
+      }
+      const o = textOverlap(content, body);
+      const pct = (x) => `${Math.round(x * 100)}%`;
+      if (o.wording >= 0.2 || o.topic >= 0.85) errors.push(`Repeats existing post #${p.id} "${p.title}": ${pct(o.wording)} of the wording and ${pct(o.topic)} of the subject matter are the same. Write about what it does not cover, or improve that post instead.`);
+      else if (sameTitle) errors.push(`The text is different from existing post #${p.id}, but the title "${p.title}" is nearly the same: give this article its own title, so readers and search engines can tell them apart.`);
+      else if (o.topic >= 0.6) warnings.push(`Close to existing post #${p.id} "${p.title}" (${pct(o.topic)} of the subject matter): make sure this article adds what that one does not, and link to it.`);
+    }
+  } catch {
+    warnings.push('Could not check the site for a post with the same title.');
+  }
+  return { errors, warnings };
+}
+
 function similarTitle(a, b) {
   const x = titleWords(a);
   const y = titleWords(b);
@@ -371,15 +449,10 @@ export async function checkArticle(input, { client, siteUrl, fetchPage = default
     }
   }
 
-  // Not a repeat of an existing post.
-  try {
-    const found = await client.get('/posts', { q: String(input.title).slice(0, 100) });
-    const items = found?.items || [];
-    const twin = items.find((p) => String(p.id) !== String(input.post_id) && similarTitle(p.title, input.title));
-    if (twin) errors.push(`Too similar to existing post #${twin.id} "${twin.title}": choose a new angle and title.`);
-  } catch {
-    warnings.push('Could not check the site for a post with the same title.');
-  }
+  // Not a repeat of an existing post: the finished text is compared with every post whose title looks alike.
+  const repeat = await repeatCheck(client, { title: input.title, content: input.content, post_id: input.post_id });
+  errors.push(...repeat.errors);
+  warnings.push(...repeat.warnings);
 
   // Quality score: the benchmark uses the same one.
   const quality = qualityScore({ sources: counting, sites: sites.size, targets, receipts, numbers, text, content, machinePhrases: hits.length, images: used });
