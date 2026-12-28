@@ -87,9 +87,11 @@ const made = () => ['ba', 'ko', 'ri', 'mu', 'te', 'sa', 'lo', 'ne'].reduce((w, x
 /** A text of new, plain sentences: no numbers, no names, no repeats. */
 const para = (s, n = 38) => `${s} ${Array.from({ length: n }, () => `For example, a ${made()} ${made()} ${made()} makes the ${made()} ${made()} grow ${made()}.`).join(' ')}`;
 /** Answers a review page. careful: compares; careless: accepts everything. */
+const reviewPages = [];
 async function review(article_id, careful = true) {
   let t = await call('review_article', { article_id });
   for (let i = 0; i < 200 && !/REVIEW FINISHED|can't do the review|STEP \d/.test(t); i++) {
+    if (/^REVIEW, /m.test(t)) reviewPages.push(t);
     if (/BEGINNER/.test(t)) { t = await call('review_article', { article_id, unclear: [], short_answer: t.split('---')[2].split('. ').slice(0, 4).join('. ').slice(0, 390) }); continue; }
     const items = [...t.matchAll(/^(\d+)\. (.*)\n((?: {3}.*\n?)*)/gm)].map(([, n, claim, lines]) => ({ n: Number(n), claim, lines: [...lines.matchAll(/^ {3}([abc])\) (.*)$/gm)].map((m) => [m[1], m[2]]) }));
     const own = Object.values(getArticle(article_id).sections).map((x) => x.html.replace(/\s*\[source \d+\]/g, '').replace(/\[post \d+[:\s]*([^\]]*)\]/g, '$1').replace(/<[^>]+>/g, '')).join('\n');
@@ -127,6 +129,9 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
     meta_description: 'The birthday paradox says 23 people are enough for a shared birthday in half of all groups. See why, step by step, with the pairs counted for you.', slug: 'birthday-paradox-23-people',
     summary: 'In a group of 23 people a shared birthday is more likely than not. Here is why.', tags: ['math', 'probability', 'birthday'], category_id: 12, outline: ['What is the birthday paradox?', 'Why are 23 people enough?', 'How many pairs are there?'] });
   assert.match(t, /STEP 4 OF 8: IMAGES/);
+  // On this computer the featured image is designed, not just uploaded.
+  assert.match(t, /DO NOW: the featured image first: .*design_featured_image/s);
+  assert.match(t, /Featured image: design it with design_featured_image/);
   const found = JSON.parse(await call('find_images', { query: 'cake' })).images;
   for (const i of [0, 1]) {
     await call('fetch_image', { article_id, image_ref: found[i].image_ref });
@@ -170,6 +175,14 @@ test('a_small_model_writes_the_whole_article_in_small_steps', async () => {
   await call('save_section', { article_id, section: '2', content: `<p>${para('A group of 23 is enough. [source 3] See [post 31: why light is fast].', 40)}</p>` });
   t = await review(article_id);
   assert.match(t, /REVIEW FINISHED/, t);
+  // The full rules come first and after a mistake; while answers are accepted, a short reminder saves tokens.
+  const easy = reviewPages.filter((p) => /^Page kept/.test(p));
+  const full = reviewPages.filter((p) => !/^Page kept/.test(p));
+  assert.ok(easy.length && full.some((p) => /^THROWN AWAY/.test(p)), `${easy.length} ${full.length}`);
+  for (const p of full) assert.match(p, /Judge only by these lines.*\n.*answer "proved" \+ line/s);
+  for (const p of easy) assert.match(p, /^REVIEW, \d+ statement\(s\) left\. Same rules: .*wrong on purpose\.$/m);
+  for (const p of easy) assert.doesNotMatch(p, /Judge only by these lines/);
+  assert.ok(Math.max(...easy.map((p) => p.split('\n').find((l) => l.startsWith('REVIEW,')).length)) < 260);
   t = await call('save_article', { article_id });
   assert.match(t, /DRAFT SAVED: post 555/, t);
   const file = t.match(/browser: (\/.*?\.html)/)[1];
@@ -227,7 +240,8 @@ test('small_mode_offers_a_short_list_of_tools', async () => {
   };
   const [all, small] = [await size(false), await size(true)];
   assert.deepEqual(small.names, [...SMALL_TOOLS].sort());
-  assert.ok(small.size < all.size / 2, `${small.size} of ${all.size}`);
+  // A fixed budget: the full list itself gets shorter, as long notes move to search_knowledge.
+  assert.ok(small.size < 26000 && small.size < all.size * 0.55, `${small.size} of ${all.size}`);
   assert.equal(firstWords('One sentence here. Another one follows that is long.', 30), 'One sentence here.');
 });
 

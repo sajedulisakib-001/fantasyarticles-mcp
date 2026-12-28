@@ -284,7 +284,12 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       return `DO NOW: search with your app's own web search (WebSearch): "${about}${quiet ? ` ${quiet}` : ''}${newsOf(a) ? ` ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}` : ''}", then read_source with article_id "${id}" on the best trusted result.${quiet ? ` Afterwards save_notes regions_searched [{"region":"${quiet}","found":"what you found, or nothing"}].` : ''} No web search in your app? Use ${newsOf(a) ? 'news_search' : 'research'} with other words.`;
     }
     if (step === 3) return say('save_notes', Object.fromEntries(need.filter((f) => /^[a-z_]+$/.test(f)).map((f) => [f, f === 'tags' ? ['…', '…', '…'] : f === 'category_id' ? 0 : '…'])));
-    if (step === 4) return 'DO NOW: call find_images with {"query":"1 to 3 words"}, then fetch_image, then upload_image.';
+    if (step === 4) {
+      return workFolder && !a.images.length
+        ? 'DO NOW: the featured image first: find_images with {"query":"1 to 3 words"}, fetch_image to look at 2 or 3 photos, then design_featured_image '
+          + '(plan the main idea, mark each photo\'s subject), then upload_image with the file_path of the best option.'
+        : 'DO NOW: call find_images with {"query":"1 to 3 words"}, then fetch_image, then upload_image.';
+    }
     const lost = need.find((x) => / which you removed\. /.test(x))?.match(/^section "(\w+)"/)?.[1];
     if (step === 5 && lost) return say('next_step', { show: `section ${lost}` }, ', then save it again with save_section without the sentence that cites the removed source');
     if (step === 5 && toldTwice(a).length && !lost) { const [x, y] = toldTwice(a)[0]; return say('next_step', { show: `section ${y}` }, `. Section ${x} already tells this. Put anything new from section ${y} into section ${x}, then call save_section with {"article_id":"${id}","section":"${y}","remove":true}`); }
@@ -399,6 +404,7 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     } else if (step === 4) {
       out.push(missing, `For each image: find_images with 1 to 3 words for a thing a camera can see (without source: it searches all); fetch_image to look at one; upload_image with image_ref, article_id "${id}", alt (what it really shows) and caption.`);
       out.push(`The first is the featured image, the others go inside the text. Each must show this article's subject, not only something near it. ${RULES.imageDownload.text}`);
+      if (workFolder) out.push('Featured image: design it with design_featured_image: the article\'s main idea in one sentence, each photo\'s subject box, compare the options it makes, upload the best file (get_playbook part "images", "The featured image").');
       if (a.images.length) out.push(...a.images.map((i) => `Have: [image ${i.id}] ${cut(i.alt, 120)}`));
     } else if (step === 5) {
       out.push(missing, `Title: ${a.notes.title} · Focus keyword: ${a.notes.focus_keyword}${a.notes.outline ? ` · Outline: ${cut(a.notes.outline.join(' | '), 400)}` : ''}`);
@@ -670,8 +676,9 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     // Links to our own posts used to need a source: look at those again.
     for (const c of claimsOf(rawHtml(a), rv.ownSite)) if (c.own && rv.verdicts[c.id]?.answer === 'no' && !rv.verdicts[c.id].own) delete rv.verdicts[c.id];
     const out = [];
+    let took = null;
     if (answers?.length) {
-      const r = takeAnswers(rv, answers);
+      const r = took = takeAnswers(rv, answers);
       out.push(r.message);
       if (r.trapped && rv.fails % MAX_FAILS === 0) {
         rv.locked = true;
@@ -701,8 +708,12 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
       const sources = sourcesOf(a);
       const batch = nextPage(rawHtml(a), rv, texts, { facts: a.facts.map((f) => ({ ...f, source: sources.find((s) => s.url === f.url)?.n })), derived: soundWorkings(a.notes.derived_numbers || a.draft_numbers || [], { pages: [...texts.map((p) => p.text), ...a.data], material: a.material }) });
       keep(id);
-      out.push(`REVIEW, ${left.length} statement(s) left. Under each statement are lines from the source pages. Judge only by these lines, not by what you know. At least one statement of most pages is wrong on purpose.`,
-        'answer "proved" + line (one letter, or two such as "a,c" when both are needed): the lines say the same, with the same numbers and names. "explains": no fact, only an explanation, example, advice or link, and it makes sense. "no": the lines don\'t say it, or something is different.',
+      // The full rules come on a fresh start (also after a cut context or a new model) and after any mistake. While answers
+      // are accepted a short reminder does: the same rules on every page cost tokens and push a small model's notes out.
+      out.push(...(took?.ok
+        ? [`REVIEW, ${left.length} statement(s) left. Same rules: judge only by the lines under each statement; "proved" + letter(s) = the same facts, numbers and names; "explains" = no fact; "no" = not said or different. Some are wrong on purpose.`]
+        : [`REVIEW, ${left.length} statement(s) left. Under each statement are lines from the source pages. Judge only by these lines, not by what you know. At least one statement of most pages is wrong on purpose.`,
+          'answer "proved" + line (one letter, or two such as "a,c" when both are needed): the lines say the same, with the same numbers and names. "explains": no fact, only an explanation, example, advice or link, and it makes sense. "no": the lines don\'t say it, or something is different.']),
         ...pageLines(batch), `Send: review_article with article_id "${id}" and answers [{n, answer, line}] for all ${batch.length}.`);
       return text(out.join('\n'));
     }

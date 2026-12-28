@@ -225,7 +225,9 @@ Read `get_playbook` part `images` for the steps, the editor and the tools the us
    that earns money: CC0, public domain, CC BY, CC BY-SA, and the free licences of Pexels and Pixabay. Never non-commercial (NC) or no-derivatives (ND) images.
 4. Look at every image before you use it: right subject, right place and time, no watermark; if you are not sure, choose
    another. `fetch_image` shows it to you.
-5. `edit_image` for the featured image (16:9, 1200 wide) and wherever a crop or a light correction makes it clearer.
+5. `design_featured_image` for the featured image: plan the idea, mark each photo's subject, compare the options and
+   upload the best (get_playbook part "images", "The featured image"). `edit_image` wherever a crop or a light correction
+   makes a picture inside the article clearer.
 6. `upload_image` with alt text, and a caption for images inside the article. Paste the `html` it returns into the content.
 7. A generated image is an illustration only, labelled "AI-generated image", and never stands in for a historical, news or
    documentary photo. Never claim a web image is your own.

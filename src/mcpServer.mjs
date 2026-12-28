@@ -6,6 +6,7 @@ import { registerTools } from './tools.mjs';
 import { registerResearch } from './research.mjs';
 import { fetchPage } from './netguard.mjs';
 import { registerImageTools } from './imageTools.mjs';
+import { useKnowledge } from './knowledge.mjs';
 import { registerPlaybook, reportSummary } from './playbook.mjs';
 import { acceptTextValues } from './lenient.mjs';
 import { RULES } from './rules.mjs';
@@ -29,7 +30,7 @@ const BASE_INSTRUCTIONS =
       + 'First time connected: call start_article with mode setup (or the setup_agent prompt) and check_connection. '
       + 'Before writing any article, call start_article (mode article_of_the_day, or my_article for the user\'s own topic and information) '
       + 'and do the small step it returns; then call next_step for each next one. The server keeps your quotes, sections and pictures: when your context was cut or you took over from another model, call next_step and go on, never start again. '
-      + 'If you also have the context-mode tools, use ctx_search or ctx_resume for other large output; the article itself is in the notebook. get_playbook returns all the rules (long). The same content is in the prompts article_of_the_day / write_my_article '
+      + 'A long answer comes back short with a "kept" note and part numbers [#n]: search_knowledge finds or reads any part word for word, so never call the tool again for it. If you also have the context-mode tools, use ctx_search or ctx_resume for other large output; the article itself is in the notebook. get_playbook returns all the rules (long). The same content is in the prompts article_of_the_day / write_my_article '
       + 'and the resources fantasyarticles://playbook…, for apps that show them. '
       + `${RULES.requiredSkills.text} `
       + `${RULES.savedIsDone.text} ${RULES.workingFolder.text} ${RULES.effort.text} ${RULES.paid.text} `
@@ -71,6 +72,7 @@ function ignoreEmptyOptions(server, latest) {
 export function createMcpServer({ siteUrl, token, manualDir, remote = false, folders }) {
   const server = new McpServer({ name: 'fantasyarticles', version: VERSION }, { instructions: instructionsFor({ remote }) });
   if (!remote && isSmall()) smallTools(server);
+  useKnowledge(server, { keepAnswers: !remote, note: remote || !isSmall() }); // small mode cuts descriptions to 240: the note would be cut off // after smallTools: the full text is kept before anything is shortened
   acceptTextValues(server);
   const client = createClient({ siteUrl, token });
   ignoreEmptyOptions(server, remote ? null : latestArticle);

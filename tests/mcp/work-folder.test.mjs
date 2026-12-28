@@ -41,10 +41,14 @@ test('files_outside_the_working_folder_are_refused_by_every_tool', async () => {
   for (const file_path of outside) {
     assert.match(await call('upload_image', { file_path, alt: 'A test picture', credit: 'Photo by me' }), REFUSED, file_path);
     assert.match(await call('edit_image', { article_id: id, file_path: isAbsolute(file_path) ? file_path : join(work, file_path) }), REFUSED, file_path);
+    assert.match(await call('design_featured_image', { article_id: id, plan: { message: 'Octopuses can solve puzzles', photos_show: 'An octopus opening a jar' },
+      photos: [{ file_path: isAbsolute(file_path) ? file_path : join(work, file_path), subject: [20, 10, 80, 90] }], title: 'Clever octopus' }), REFUSED, file_path);
     assert.match(await call('get_content_insights', { file_path: file_path.replace('me.jpg', 'r.json') }), REFUSED, file_path);
     assert.match(await call('export_posts_csv', { post_ids: [1], output_path: file_path.replace(/\.jpg$/, '.csv') }), REFUSED, file_path);
   }
   assert.match(await call('edit_image', { article_id: id, file_path: join(work, 'me.jpg'), folder: secret }), /outside_working_folder/);
+  assert.match(await call('design_featured_image', { article_id: id, plan: { message: 'Octopuses can solve puzzles', photos_show: 'An octopus opening a jar' },
+    photos: [{ file_path: join(work, 'me.jpg'), subject: [20, 10, 80, 90] }], folder: secret }), /outside_working_folder/);
   assert.equal(existsSync(join(secret, 'fantasyarticles-images')), false);
   assert.match(await call('get_content_insights', { file_path: join(work, 'r.json') }), /top_posts/);
   assert.ok(JSON.parse(await call('edit_image', { article_id: id, file_path: join(work, 'me.jpg') })).file_path.startsWith(join(work, 'fantasyarticles-images', id)));

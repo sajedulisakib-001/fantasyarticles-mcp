@@ -108,7 +108,8 @@ function checklist(firstStep, { effort, minSources } = {}) {
     '4. WRITE: follow the playbook below (HTML fragment, hook, direct answer in the first 100 words, question-style h2s, FAQ, '
       + 'a Sources list that links every source, 2–4 links to our posts).',
     `5. IMAGES: ${need.imagesMin} to ${need.imagesMax} in all: one featured, the others inside the article (get_playbook part "images"). For each: find_images with `
-      + '2–4 concrete words, fetch_image to see it, edit_image if it helps (featured: 16:9, 1200 wide), upload_image with alt text (and a caption inside the '
+      + '2–4 concrete words, fetch_image to see it; the featured one through design_featured_image (plan the idea, mark the subject, compare the options), '
+      + 'the others through edit_image if it helps; upload_image with alt text (and a caption inside the '
       + `article), then paste the html it returns into the content. ${RULES.imageLook.text} ${RULES.images.text} ${RULES.imageDownload.text} ${RULES.generatedImages.text}`,
     '6. CATEGORY: list_categories and choose the best fit. If none fits, create_category (as a subcategory of the closest '
       + 'existing category, named as in the subject map) and tell the user; if the key may not create categories, use the closest one.',
