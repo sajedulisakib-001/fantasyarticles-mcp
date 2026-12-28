@@ -135,3 +135,47 @@ test('a_strip_photo_is_refused_before_it_fills_the_memory', async () => {
   const strip = await sharp({ create: { width: 9000, height: 300, channels: 3, background: '#456' } }).jpeg().toBuffer();
   await assert.rejects(designCover(sharp, { photos: [{ input: strip, subject: [10, 10, 90, 90] }], title: 'A long strip', options: 1 }), /too long or too tall/);
 });
+
+test('the_lens_shows_a_round_close_up_of_the_chosen_detail_beside_the_title', async () => {
+  const [o] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT, detail: [50, 45] }], title: 'Why the sky looks blue', label: 'Science', layout: 'lens', options: 1 });
+  assert.equal(o.layout, 'lens');
+  assert.match(o.text, /close-up lens on the (left|right)/);
+  assert.ok(o.contrast >= 4.5, `headline contrast ${o.contrast}`);
+  const meta = await sharp(o.data).metadata();
+  assert.deepEqual([meta.width, meta.height], [1200, 675]);
+  // A lens needs a title, and without a chosen detail it is not preferred.
+  await assert.rejects(designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT, detail: [50, 45] }], layout: 'lens', options: 1 }), /needs a title/);
+  const all = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'Why the sky looks blue', options: 4 });
+  assert.ok(!all.slice(0, 2).some((x) => x.layout === 'lens'), all.map((x) => x.layout).join());
+});
+
+test('the_spotlight_keeps_the_subject_bright_and_the_title_readable_in_the_dark', async () => {
+  const [o] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'Why the sky looks blue', label: 'Science', layout: 'spotlight', options: 1 });
+  assert.equal(o.layout, 'spotlight');
+  assert.ok(o.contrast >= 4.5, `headline contrast ${o.contrast}`);
+});
+
+test('a_number_in_the_title_becomes_the_big_number_and_no_number_means_no_such_cover', async () => {
+  const [o] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'Three reasons the sky looks blue', layout: 'number', options: 1 });
+  assert.match(o.text, /big "3"/);
+  assert.equal(o.covers_subject, 0);
+  const [y] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'What changed in 1962', layout: 'number', options: 1 });
+  assert.match(y.text, /big "1962"/);
+  await assert.rejects(designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'Why the sky looks blue', layout: 'number', options: 1 }), /a title with a number/);
+});
+
+test('the_duotone_poster_uses_two_inks_and_the_serif_headline', async () => {
+  const [o] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'Why the sky looks blue', label: 'History', layout: 'duotone', options: 1 });
+  assert.equal(o.layout, 'duotone');
+  assert.match(o.text, /serif on a duotone photo/);
+  assert.ok(o.contrast >= 4.5, `headline contrast ${o.contrast}`);
+});
+
+test('the_bundled_fonts_really_load_instead_of_a_system_fallback', async () => {
+  await import('../../src/coverDesign.mjs');
+  const width = async (font, file) => (await sharp({ text: { text: 'Hearg Wimp', font: `${font} 80`, fontfile: file, dpi: 72 } }).png().toBuffer({ resolveWithObject: true })).info.width;
+  const dir = new URL('../../fonts/', import.meta.url).pathname;
+  const serif = await width('Libre Baskerville Bold', `${dir}LibreBaskerville-Bold.ttf`);
+  const sans = await width('DM Sans 9pt Bold', `${dir}DMSans-Bold.ttf`);
+  assert.notEqual(serif, sans, 'the serif and DM Sans drew the same width: both fell back to one system font');
+});

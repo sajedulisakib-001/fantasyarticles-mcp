@@ -49,8 +49,11 @@ punch of a video thumbnail. `design_featured_image` does the craft (colour gradi
    `highlight` one or two key words in the topic colour. `label` is the category name. No headline is fine too: some
    photos say everything (then leave `title` out).
 5. **Compare the options.** You get up to 4 finished designs on a numbered sheet (text on the photo at the size the
-   photo allows, the photo fading into a deep colour that holds the text, a side panel, a band, photos combined, an
-   inset, the photo alone). Judge them: the idea reads in one
+   photo allows, the photo fading into a deep colour that holds the text, a side panel, a band, a lens (the band plus a
+   round close-up of one detail across its edge), a spotlight (the photo dimmed except a bright oval on the subject),
+   a big number (when the title has one: the number huge in the topic colour beside the photo), a duotone poster (the photo in two inks with a
+   serif headline: strong for history, ideas and people), photos combined, an inset, the photo alone). For the lens, give the main
+   photo a `detail` point [x, y] in % on the one thing worth a close-up: an eye, a face, a label, a tool. Judge them: the idea reads in one
    second, also small on a phone; the subject is fully visible; the headline is easy to read; colours look natural.
    `covers_subject` above 0% means the text touches the subject: choose another option unless it is only background.
    If none is right, try again: a better photo, a tighter subject box, another `layout` or `text_size`, or no title.

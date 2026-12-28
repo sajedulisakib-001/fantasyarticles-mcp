@@ -173,6 +173,8 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
         file_path: z.string().describe('Absolute path of a photo from fetch_image, or the user\'s own'),
         subject: z.array(z.number().min(0).max(100)).length(4)
           .describe('Where the main subject is, in % of the photo: [left, top, right, bottom], e.g. [30, 10, 70, 95] for a person in the middle. Crops and text keep it visible'),
+        detail: z.array(z.number().min(0).max(100)).length(2).optional()
+          .describe('The main photo: the one point worth a close-up, in % [x, y] (an eye, a face, a label). Enables the lens layout'),
       })).min(1).max(3).describe('The main photo first'),
       title: z.string().min(2).max(60).optional().describe('Headline on the picture: 2 to 7 strong words, not the full article title. Leave out for a picture without text'),
       label: z.string().min(2).max(24).optional().describe('Small topic label with a coloured dot, e.g. the category name'),
@@ -197,7 +199,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     }
     const need = { duo: 2, trio: 3, inset: 2 }[a.layout];
     if (need && a.photos.length < need) return fail(`validation_failed: layout ${a.layout} needs ${need} photos.`);
-    if (['overlay', 'panel', 'band'].includes(a.layout) && !a.title) return fail(`validation_failed: layout ${a.layout} needs a title.`);
+    if (['overlay', 'panel', 'band', 'lens', 'spotlight', 'number', 'duotone'].includes(a.layout) && !a.title) return fail(`validation_failed: layout ${a.layout} needs a title.`);
     const sharp = await loadSharp();
     if (!sharp) return fail('error: The built-in image editor is not available on this computer (run npm install in the MCP folder).');
     const inputs = [];
@@ -213,7 +215,7 @@ export function registerImageTools(server, { remote = false, fetchFile = fetchIm
     }
     try {
       const dir = await dirFor(a.article_id, a.folder); // refused before any work when it is outside the working folder
-      const made = await designCover(sharp, { photos: inputs.map((input, i) => ({ input, subject: a.photos[i].subject })), width: 1200, height: 675,
+      const made = await designCover(sharp, { photos: inputs.map((input, i) => ({ input, subject: a.photos[i].subject, detail: a.photos[i].detail })), width: 1200, height: 675,
         title: a.title, label: a.label, highlight: a.highlight, layout: a.layout, options: a.options ?? 3, text_size: a.text_size, grade: a.grade, accent: a.accent });
       const origins = inputs.map(fileOrigin); const known = origins.filter(Boolean);
       const credit = known.length === origins.length ? joinCredits(known.map((o) => o.editedCredit)) : null;

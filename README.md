@@ -260,6 +260,8 @@ The AI can't save an article until the server has checked it (`check_article`):
 - **A designed featured image:** with a working folder, `design_featured_image` turns 1 to 3 of these photos into a cover the way a
   magazine art director would: it corrects and colour-grades them as one set, can combine them, and places an optional short headline where
   the photo has room, else on a band beside it, so the subject is never covered. The agent compares up to 4 options and uploads the best.
+  Styles: text on the photo, a fade, a side panel, a band, a lens (a round close-up of one detail), a spotlight on the subject, a big
+  number from the title, a duotone poster with a serif headline, 2 or 3 photos combined, an inset, and the photo alone.
   The fonts (DM Sans, Libre Baskerville) come with the MCP under the SIL Open Font License (`fonts/OFL.txt`).
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) are taken from your computer, or from the MCP's copy when one is missing.
   The AI must list the skills it used, including the humanizer on the final draft.
