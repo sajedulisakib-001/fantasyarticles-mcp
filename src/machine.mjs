@@ -21,7 +21,7 @@ export async function machineInfo() {
     python: onPath(['python3', 'python']),
     display,
     image_options: [
-      editor ? 'built_in: ready (edit_image)' : 'built_in: not available (run npm install in the MCP folder)',
+      editor ? 'built_in: ready (design_featured_image, edit_image)' : 'built_in: not available (run npm install in the MCP folder)',
       'online editor such as Canva: works on any computer (the user signs in)',
       display ? 'desktop editor such as GIMP: possible (this computer has a screen)' : 'desktop editor such as GIMP: not possible (no screen)',
       'image generation: works on any computer (needs the user\'s own paid key)',

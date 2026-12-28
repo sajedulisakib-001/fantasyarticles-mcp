@@ -257,6 +257,10 @@ The AI can't save an article until the server has checked it (`check_article`):
   checked (CC0, public domain, CC BY, CC BY-SA; never non-commercial or no-derivatives images) or be your own / a generated image with a
   credit. The credit (title, creator, licence) is saved as the image caption and added under the article
   or in the picture's caption. AI-generated pictures are refused in history, biography, news and fact-check articles.
+- **A designed featured image:** with a working folder, `design_featured_image` turns 1 to 3 of these photos into a cover the way a
+  magazine art director would: it corrects and colour-grades them as one set, can combine them, and places an optional short headline where
+  the photo has room, else on a band beside it, so the subject is never covered. The agent compares up to 4 options and uploads the best.
+  The fonts (DM Sans, Libre Baskerville) come with the MCP under the SIL Open Font License (`fonts/OFL.txt`).
 - **Skills:** the 4 required skills (humanizer, find-skills, content-strategy, copywriting) are taken from your computer, or from the MCP's copy when one is missing.
   The AI must list the skills it used, including the humanizer on the final draft.
 - **The whole internet, for every article:** the AI's own web search comes first, then `news_search` (recent reports from news organisations,
@@ -411,6 +415,11 @@ The server remembers the article, not the model:
 - **`save_section`** takes one section at a time, in HTML or Markdown, and checks it at once. `[source 2]`, `[image 80]` and `[post 31]` become links and pictures.
 - **`save_article`** puts everything together, runs the same full check as before and saves the draft.
 - The notebook is a private file in `~/.fantasyarticles/articles` for a week. After a restart, a cut context or a switch to another model, the agent calls `next_step` and goes on.
+- **Long answers are kept, not lost:** a research, web page or list answer over about 3,900 bytes comes back short, with its main points
+  and part numbers, and `search_knowledge` finds or reads any part word for word (typos are fixed, "quoted" words match exactly, and it says
+  which words are in nothing kept). Rules and checks (`get_playbook`, `next_step`, the review) always come back whole. Public web material
+  is kept for a week as private files in `~/.fantasyarticles/articles/knowledge`; your site's own posts, comments and statistics stay in
+  memory only. A hosted (HTTP) server keeps nothing.
 
 With small models also turn on small-context mode, in a terminal in the MCP folder, then restart your AI app. It halves the tool list that the app sends with every message; the checks stay the same:
 

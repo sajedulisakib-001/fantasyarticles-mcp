@@ -7,6 +7,7 @@
 //   node src/server.mjs --http   HTTP with sign-in, for ChatGPT and other remote apps (behind a tunnel; see README)
 // The site address comes from app.baseURL in the site's .env.
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { keepKnowledgeIn } from './knowledge.mjs';
 import { resolveSiteUrl, dropPlaceholders } from './config.mjs';
 import { loadLocalEnv, loadUserEnv, isPlugin, pluginSetupCommand } from './env.mjs';
 import { createMcpServer } from './mcpServer.mjs';
@@ -61,6 +62,6 @@ if (process.argv.includes('--http')) {
   if (!token && made.includes('AI_API_TOKEN')) fail(`AI_API_TOKEN is a placeholder, not a real key. ${FIX}`);
   if (!token) fail('set AI_API_TOKEN in mcp/.env (see .env.example) or in the MCP settings of your AI app.');
   smallByDefault();
-  try { const dir = process.env.MCP_NOTEBOOK_DIR || join(dirname(USER_ENV_FILE), 'articles'); keepNotebooksIn(dir); rememberSitesIn(join(dir, 'known-sites.json')); } catch { /* memory only */ }
+  try { const dir = process.env.MCP_NOTEBOOK_DIR || join(dirname(USER_ENV_FILE), 'articles'); keepNotebooksIn(dir); keepKnowledgeIn(join(dir, 'knowledge')); rememberSitesIn(join(dir, 'known-sites.json')); } catch { /* memory only */ }
   await createMcpServer({ siteUrl, token, manualDir }).connect(new StdioServerTransport());
 }
