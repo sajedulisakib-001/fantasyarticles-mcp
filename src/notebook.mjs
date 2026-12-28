@@ -29,7 +29,7 @@ import { isClean, matching, sentencesOf } from './sentences.mjs';
 import { localArticle } from './localArticle.mjs';
 import { installedSkills, skillName, skillsLine } from './skills.mjs';
 import { ARTICLE_TYPES, SUBJECTS } from './verify.mjs';
-import { STRONG_SUBJECTS, STRONG_TYPES, checkArticle, datesIn, withoutExamples } from './verify.mjs';
+import { STRONG_SUBJECTS, STRONG_TYPES, checkArticle, datesIn, likelyRepeats, withoutExamples } from './verify.mjs';
 
 /** No answer of these tools is longer (bytes): about 1,000 tokens. */
 export const CARD_MAX = 3900;
@@ -534,8 +534,19 @@ export function registerNotebook(server, { skillsOn = installedSkills, client, s
     keep(id);
     const { step, need } = stepOf(a);
     const top = [...said, ...problems.map((p) => `NOT KEPT: ${p}`)].join('\n') || 'Nothing to save: send at least one field.';
-    if (step !== before) return text(`${cut(said.join(' · '), 300)}\n\n${await card(id)}`);
-    return text(`${top}\nSTEP ${step} OF ${LAST}: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.\n${doNow(id, a, step, need)}` : 'Call next_step.'}`, !said.length && problems.length > 0);
+    // A new topic is compared with the site's posts (drafts too) at once, before any research is spent on it.
+    let repeat = '';
+    if (fields.topic && a.notes.topic && a.repeats_for !== a.notes.topic) {
+      a.repeats_for = a.notes.topic;
+      const twins = await quietly(() => likelyRepeats(client, a.notes.topic), []);
+      keep(id);
+      if (twins.length) repeat = `ALREADY ON THE SITE: ${twins.map((t) => `post ${t.id} "${cut(t.title, 90)}" (${t.status})`).join('; ')}. `
+        + 'A similar title can still be a different article, so compare carefully: open it with get_post. If it already answers what you planned, '
+        + 'choose another topic (save_notes with the new topic). If your angle is really different, keep the topic with an angle and a title of your own. '
+        + 'When it was the user\'s own topic, tell the user which post exists. At the end the server compares your finished text with these posts again.\n';
+    }
+    if (step !== before) return text(`${repeat}${cut(said.join(' · '), 300)}\n\n${await card(id)}`);
+    return text(`${repeat}${top}\nSTEP ${step} OF ${LAST}: ${STEPS[step - 1] || 'DONE'}. ${need.length ? `STILL NEEDED: ${need.join('; ')}.\n${doNow(id, a, step, need)}` : 'Call next_step.'}`, !said.length && problems.length > 0);
   });
 
   if (workFolder) server.registerTool('import_article', {

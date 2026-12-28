@@ -276,6 +276,9 @@ The AI can't save an article until the server has checked it (`check_article`):
   stop it from writing the article into a file instead. They only read the MCP's own notebooks. Other apps get the same rule as text.
 - **An article in a file isn't lost:** `import_article` takes a .md, .txt or .html file from the working folder into the notebook, opens its
   links, removes the bad ones, and the normal checks follow.
+- **Not a repeat:** when the topic is saved, the server looks for posts on the same topic (drafts too), in other words as well, and the
+  agent opens and compares them. Before saving, the finished text is compared with every post whose title looks alike: 20% of the same
+  wording or 85% of the same subject matter is refused, and so is a nearly identical title. A different article on a close subject passes.
 - **Real numbers:** every number and date must be on a source page, or be worked out from one with the working shown.
 - **Quality score:** 0 to 100, at least 70 to pass.
 - **Article type rules:** history and biography articles need real dates and a primary or scholarly source; news and fact
