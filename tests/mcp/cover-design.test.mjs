@@ -179,3 +179,20 @@ test('the_bundled_fonts_really_load_instead_of_a_system_fallback', async () => {
   const sans = await width('DM Sans 9pt Bold', `${dir}DMSans-Bold.ttf`);
   assert.notEqual(serif, sans, 'the serif and DM Sans drew the same width: both fell back to one system font');
 });
+
+test('the_print_on_paper_keeps_the_whole_photo_and_sets_a_serif_headline_beside_it', async () => {
+  const [o] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], title: 'Why the sky looks blue', label: 'Science', layout: 'print', options: 1 });
+  assert.equal(o.layout, 'print');
+  assert.match(o.text, /serif beside a taped print on paper/);
+  assert.equal(o.covers_subject, 0);
+  assert.ok(o.contrast >= 4.5, `headline contrast ${o.contrast}`);
+  await assert.rejects(designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT }], layout: 'print', options: 1 }), /needs a title/);
+});
+
+test('the_callout_rings_the_chosen_detail_and_keeps_its_card_off_the_subject', async () => {
+  const [o] = await designCover(sharp, { photos: [{ input: await scene(), subject: SUBJECT, detail: [16, 40] }], title: 'Why the sky looks blue', label: 'Science', layout: 'callout', options: 1 });
+  assert.equal(o.layout, 'callout');
+  assert.match(o.text, /ring on the chosen detail/);
+  assert.ok(o.covers_subject <= 5, `card covers ${o.covers_subject}% of the subject`);
+  assert.ok(o.contrast >= 4.5, `headline contrast ${o.contrast}`);
+});
